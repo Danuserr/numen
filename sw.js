@@ -1,5 +1,5 @@
 /**
- * Service Worker de The Squad — hace la PWA instalable y utilizable OFFLINE.
+ * Service Worker de Numen — hace la PWA instalable y utilizable OFFLINE.
  *
  * Estrategias (una por tipo de recurso):
  *   1) App shell (index.html, style.css, app.js, js/*, manifest, iconos)
@@ -18,13 +18,13 @@
  *   cachés, 'activate' borra las viejas y 'install' vuelve a precachear todo.
  *   (Subir solo el ?v=N del HTML no basta: el lookup usa ignoreSearch.)
  *
- * Nota GitHub Pages: la app vive bajo /the-squad/, por eso TODO es relativo y el
+ * Nota GitHub Pages: la app vive bajo /numen/, por eso TODO es relativo y el
  * scope del SW queda acotado a esa carpeta (no a todo danuserr.github.io).
  */
 "use strict";
 
 // -- versión de cachés (súbela para publicar cambios del shell) ---------------
-const VERSION = "v2";
+const VERSION = "v3";
 const SHELL_CACHE = `ts-shell-${VERSION}`;
 const DATA_CACHE = `ts-data-${VERSION}`;
 const IMG_CACHE = `ts-img-${VERSION}`;
@@ -41,7 +41,7 @@ const SEED_FRESCO_MS = 6 * 60 * 60 * 1000;
 // Host del CDN público de FUT.GG donde viven las fotos de carta.
 const CDN_IMAGENES = "game-assets.fut.gg";
 
-// App shell a precachear. Rutas relativas al propio sw.js (→ /the-squad/…).
+// App shell a precachear. Rutas relativas al propio sw.js (→ /numen/…).
 // OJO: aquí NO va data/seed.json (14 MB); ese se cachea bajo demanda (SWR).
 const SHELL = [
   "./",

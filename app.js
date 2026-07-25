@@ -1178,7 +1178,7 @@ async function exportarPNG() {
     ctx.fillText(s.etiqueta, x, y - ch / 2 - 4);
   });
   ctx.fillStyle = "#5A6678"; ctx.font = "11px sans-serif"; ctx.textAlign = "left";
-  ctx.fillText("The Squad · Precios: FUT.GG", 20, H - 8);
+  ctx.fillText("Numen · Precios: FUT.GG", 20, H - 8);
   const a = document.createElement("a"); a.download = `equipo_${state.formacion}.png`; a.href = cv.toDataURL("image/png"); a.click();
   toast("Imagen descargada ✓");
 }
@@ -1452,7 +1452,7 @@ function abrirImportarClub() {
 
 // ---------- bienvenida / onboarding de primer uso ----------
 function abrirOnboarding() {
-  abrirModal(`<h3>👋 Bienvenido a The Squad</h3>
+  abrirModal(`<h3>👋 Bienvenido a Numen</h3>
     <p style="font-size:13px;color:var(--txt-mut);margin-bottom:4px">Arma tu equipo ideal de EA SPORTS FC 26 con química, precios y un DT local. Funciona 100% sin conexión.</p>
     <div class="onb-list">
       <div><span>⚡</span> <b>Armar óptimo</b> — el mejor 11 al instante (química + media).</div>
@@ -1653,7 +1653,7 @@ window.addEventListener("DOMContentLoaded", () => init().catch(e => { document.b
 
 // 1) Registrar el service worker. Se hace tras 'load' para no competir con el
 //    primer render ni con la carga del seed (14 MB). Ruta RELATIVA: en GitHub
-//    Pages la app vive bajo /the-squad/, así que el scope queda acotado ahí.
+//    Pages la app vive bajo /numen/, así que el scope queda acotado ahí.
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch((e) => {
