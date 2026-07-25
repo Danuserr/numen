@@ -1061,7 +1061,7 @@ async function abrirDCPDetalle(id) {
     <div class="dcp-ahorro">
       <div class="dcp-ah-col"><span class="dcp-ah-l">Costo mercado</span><b>${_dineroCorto(mercado)}</b></div>
       <div class="dcp-ah-col"><span class="dcp-ah-l">Con tus cartas</span><b class="ok">${_dineroCorto(conClub)}</b></div>
-      <div class="dcp-ah-col"><span class="dcp-ah-l">Ahorras</span><b class="save">${ahorro ? "-" + _dineroCorto(ahorro) : "—"}${ahorro ? ` · ${pct}%` : ""}</b></div>
+      <div class="dcp-ah-col"><span class="dcp-ah-l">Ahorras</span><b class="save">${ahorro ? _dineroCorto(ahorro) : "—"}${ahorro ? ` · ${pct}%` : ""}</b></div>
     </div>
     <div class="dcp-ah-nota">${res.usados
       ? `Colocas <b>${res.usados}</b> carta${res.usados === 1 ? "" : "s"} tuya${res.usados === 1 ? "" : "s"} · resueltos ${res.n_resueltos}/${res.n_resolubles} retos con requisitos legibles.`
