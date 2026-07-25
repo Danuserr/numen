@@ -53,9 +53,9 @@ if (app) {
 
   // Cualquier acción lanzada desde la hoja la cierra.
   [
-    "btn-armar", "btn-ia", "btn-sbc", "btn-chollos", "btn-guardar", "btn-cargar",
-    "btn-optpos", "btn-sugform", "btn-comparar", "btn-3d", "btn-export",
-    "btn-club", "btn-evolucion",
+    "btn-armar", "btn-ia", "btn-sbc", "btn-dcp", "btn-chollos", "btn-guardar",
+    "btn-cargar", "btn-optpos", "btn-sugform", "btn-comparar", "btn-3d",
+    "btn-export", "btn-club", "btn-evolucion",
   ].forEach((id) =>
     document.getElementById(id)?.addEventListener("click", cerrarCfg)
   );

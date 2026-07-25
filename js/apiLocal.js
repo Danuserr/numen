@@ -14,6 +14,7 @@ import * as analisis from "./domain/analisis.js";
 import * as quimica from "./domain/quimica.js";
 import * as optimizar from "./domain/optimizar.js";
 import * as sbc from "./domain/sbc.js";
+import * as dcpDom from "./domain/dcp.js";
 import { media } from "./domain/scoring.js";
 import { compacto, fichaFull, formatoPrecio, coordsFormacion } from "./presenter.js";
 import { miClub, plantillas, historial } from "./store.js";
@@ -30,6 +31,9 @@ const state = {
   fecha: null,
   miClub: new Set(),
   cargado: false,
+  dcps: null,        // cache de data/sbc.json (se baja una vez)
+  _ligasSet: null,   // memo: nombres exactos de liga (para clasificar requisitos)
+  _nacionesSet: null,
 };
 
 /** Carga inicial desde www/data/seed.json. Debe llamarse una vez al arrancar
@@ -342,6 +346,125 @@ export async function resolver_sbc(params = {}) {
   const ev = await evaluar({ formacion: clave, asignacion });
   ev.sbc = estado2;
   return ev;
+}
+
+// -- Ayudante de DCP (Desafios de Creacion de Plantillas = SBC) ---------------
+// Lee data/sbc.json (los 51 desafios activos de FUT.GG) y, para los retos cuyos
+// requisitos sabemos traducir (media/quimica/liga/nacion minimas, 11 jugadores),
+// resuelve el 11 mas barato PREFIRIENDO tus cartas de "Mi club" (coste 0). Los
+// retos que piden cartas especiales (TOTW/TOTS, calidades exactas, plantillas de
+// menos de 11...) se muestran con su costo de mercado y una nota, sin resolver.
+
+function _ligasNacionesSets() {
+  if (!state._ligasSet) {
+    state._ligasSet = new Set(state.jugadores.map((j) => j.liga).filter(Boolean));
+    state._nacionesSet = new Set(state.jugadores.map((j) => j.nacion).filter(Boolean));
+  }
+  return [state._ligasSet, state._nacionesSet];
+}
+
+/** Baja (una vez) y cachea el catalogo de DCP. Devuelve el array crudo de sbc.json. */
+export async function dcps() {
+  if (state.dcps) return state.dcps;
+  const resp = await fetch("data/sbc.json");
+  if (!resp.ok) throw new Error("No se pudo cargar data/sbc.json");
+  const datos = await resp.json();
+  state.dcps = Array.isArray(datos) ? datos : [];
+  return state.dcps;
+}
+
+function _dcpPorId(id) {
+  return (state.dcps || []).find((d) => String(d.id) === String(id)) || null;
+}
+
+/** Devuelve un DCP con cada reto ya parseado (resolvable/motivo/req) para pintarlo. */
+export async function dcp({ id = null } = {}) {
+  await dcps();
+  const d = _dcpPorId(id);
+  if (!d) return { error: "DCP no encontrado." };
+  const [ligas, naciones] = _ligasNacionesSets();
+  const retos = (d.retos || []).map((r) => {
+    const p = dcpDom.parsearReto(r, ligas, naciones);
+    return { nombre: r.nombre, requisitos: r.requisitos || [], costo_mas_barato: r.costo_mas_barato || 0,
+      resolvable: p.resolvable, motivo: p.motivo };
+  });
+  return { ...d, retos_parseados: retos };
+}
+
+/**
+ * Resuelve un DCP "con tus cartas": para cada reto resolvable, arma el 11 mas
+ * barato PREFIRIENDO tus cartas (coste 0) y calcula el ahorro real. Solo se
+ * declara ahorro cuando de verdad se colocan cartas tuyas en el 11, y nunca por
+ * encima del costo de mercado del reto (se ancla al precio de FUT.GG).
+ */
+export async function dcp_calcular({ id = null } = {}) {
+  await dcps();
+  const d = _dcpPorId(id);
+  if (!d) return { error: "DCP no encontrado." };
+  const [ligas, naciones] = _ligasNacionesSets();
+
+  // Pool: tus cartas a coste 0 (incluidas no negociables) + el resto SOLO si es comprable.
+  const owned = [];
+  const comprables = [];
+  for (const j of state.jugadores) {
+    if (state.miClub.has(j.id)) owned.push({ ...j, precio: 0, _mio: true });
+    else if (j.precio) comprables.push(j);
+  }
+  const pool = owned.concat(comprables);
+  const [, slots] = config.FORMACIONES[config.FORMACION_POR_DEFECTO];
+
+  let mercadoTotal = 0, conClubTotal = 0, ahorroTotal = 0, usadosTotal = 0;
+  let nResolubles = 0, nResueltos = 0;
+  const retos = [];
+
+  for (const r of d.retos || []) {
+    const mercadoReto = r.costo_mas_barato || 0;
+    const p = dcpDom.parsearReto(r, ligas, naciones);
+    const base = { nombre: r.nombre, requisitos: r.requisitos || [], mercado: mercadoReto };
+
+    if (!p.resolvable) {
+      retos.push({ ...base, resolvable: false, motivo: p.motivo, con_club: mercadoReto, ahorro: 0, usados: 0 });
+      mercadoTotal += mercadoReto; conClubTotal += mercadoReto;
+      continue;
+    }
+    nResolubles++;
+
+    const [asign, est] = sbc.resolverSbc(pool, slots, p.req, 8, true);
+    if (!asign) {
+      // Sin 11 posible (pool insuficiente): tratamos el reto como puro mercado.
+      retos.push({ ...base, resolvable: true, resuelto: false, motivo: "no hay 11 posible con tus cartas",
+        con_club: mercadoReto, ahorro: 0, usados: 0 });
+      mercadoTotal += mercadoReto; conClubTotal += mercadoReto;
+      continue;
+    }
+    nResueltos++;
+    const usados = asign.filter((j) => j && j._mio).length;
+    const comprar = est.coste || 0; // precio real de las cartas NO tuyas del 11
+    let conClub, ahorro;
+    if (usados > 0) {
+      conClub = mercadoReto ? Math.min(mercadoReto, comprar) : comprar;
+      ahorro = Math.max(0, mercadoReto - conClub);
+    } else {
+      conClub = mercadoReto; ahorro = 0; // sin cartas tuyas colocadas: sin ahorro
+    }
+    mercadoTotal += mercadoReto; conClubTotal += conClub; ahorroTotal += ahorro; usadosTotal += usados;
+    retos.push({ ...base, resolvable: true, resuelto: true, cumple: est.cumple, usados,
+      con_club: conClub, ahorro, rating: est.rating, quimica: est.quimica });
+  }
+
+  return {
+    id: d.id, nombre: d.nombre,
+    costo_mercado: d.costo != null ? d.costo : mercadoTotal,
+    mercado_retos: mercadoTotal,
+    con_club: conClubTotal,
+    ahorro: ahorroTotal,
+    usados: usadosTotal,
+    n_retos: (d.retos || []).length,
+    n_resolubles: nResolubles,
+    n_resueltos: nResueltos,
+    mi_club_n: state.miClub.size,
+    retos,
+  };
 }
 
 export async function alternativas(params = {}) {

@@ -24,7 +24,7 @@
 "use strict";
 
 // -- versión de cachés (súbela para publicar cambios del shell) ---------------
-const VERSION = "v1";
+const VERSION = "v2";
 const SHELL_CACHE = `ts-shell-${VERSION}`;
 const DATA_CACHE = `ts-data-${VERSION}`;
 const IMG_CACHE = `ts-img-${VERSION}`;
@@ -49,6 +49,7 @@ const SHELL = [
   "./style.css",
   "./app.js",
   "./manifest.json",
+  "./data/sbc.json",
   "./js/apiLocal.js",
   "./js/config.js",
   "./js/mobile.js",
@@ -57,6 +58,7 @@ const SHELL = [
   "./js/store.js",
   "./js/domain/alineaciones.js",
   "./js/domain/analisis.js",
+  "./js/domain/dcp.js",
   "./js/domain/iaLocal.js",
   "./js/domain/optimizar.js",
   "./js/domain/quimica.js",

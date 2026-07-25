@@ -129,6 +129,7 @@ async function init() {
   try {
     const accion = new URLSearchParams(location.search).get("accion");
     if (accion === "sbc") abrirSBC();
+    else if (accion === "dcp") abrirDCP();
     else if (accion === "chollos") abrirChollos();
   } catch { /* sin URLSearchParams: ignorar */ }
 }
@@ -735,8 +736,9 @@ function cerrarModal() {
   $("#overlay").classList.add("hidden");
   const m = $("#modal"); if (m._trap) { document.removeEventListener("keydown", m._trap); m._trap = null; }
 }
-function abrirModal(html) {
+function abrirModal(html, extraClase = "") {
   const modal = $("#modal");
+  modal.className = "modal" + (extraClase ? " " + extraClase : "");
   modal.innerHTML = html;
   $("#overlay").classList.remove("hidden");
   const f = _focusables(modal); if (f.length) f[0].focus();   // foco al abrir
@@ -923,6 +925,150 @@ function renderSBCEstado(s) {
       <span>${r.cumple ? "✓" : "✗"} ${r.nombre}</span><b>${r.actual}/${r.objetivo}</b></div>`).join("")}</div>
   </div>`;
 }
+window.cerrarModal = cerrarModal;
+
+// ---------- Ayudante de DCP (Desafíos de Creación de Plantillas = SBC) -------
+// Lista los desafíos activos de FUT.GG (data/sbc.json) con su costo de mercado,
+// premio, categoría, caducidad y requisitos, y —usando "Mi club"— calcula
+// cuánto AHORRAS resolviéndolos con las cartas que ya tienes. Reutiliza el motor
+// (apiLocal.dcp/dcp_calcular → domain/sbc.js) y el flujo de "Mi club".
+
+let _dcpOrden = "barato";
+
+function _dcpDias(d) {
+  // Días hasta caducar (para ordenar); usa `fin` (ISO) si está, si no un tope alto.
+  const t = d.fin ? Date.parse(d.fin) : NaN;
+  if (!isFinite(t)) return 9e9;
+  return (t - Date.now()) / 86400000;
+}
+function _dcpOrdenar(lista) {
+  const l = lista.slice();
+  if (_dcpOrden === "expira") l.sort((a, b) => _dcpDias(a) - _dcpDias(b));
+  else if (_dcpOrden === "nuevo") l.sort((a, b) => (b.es_nuevo ? 1 : 0) - (a.es_nuevo ? 1 : 0) || (a.costo || 0) - (b.costo || 0));
+  else l.sort((a, b) => (a.costo == null ? -1 : a.costo) - (b.costo == null ? -1 : b.costo)); // barato (gratis primero)
+  return l;
+}
+const _dcpFutgg = (url) => "https://www.fut.gg" + (url || "");
+
+async function abrirDCP() {
+  abrirModal(`<h3>🧩 Ayudante de DCP</h3>
+    <div class="dcp-top">
+      <span class="dcp-sub" id="dcp-sub">Cargando desafíos…</span>
+      <label class="dcp-ord">Ordenar
+        <select id="dcp-orden">
+          <option value="barato">Más barato</option>
+          <option value="expira">Expira pronto</option>
+          <option value="nuevo">Novedades</option>
+        </select>
+      </label>
+    </div>
+    <div id="dcp-club-aviso"></div>
+    <div id="dcp-lista" class="dcp-lista"><div class="spinner"></div></div>
+    <div class="row"><button class="btn" onclick="cerrarModal()">Cerrar</button></div>`, "modal-dcp");
+  $("#dcp-orden").value = _dcpOrden;
+  $("#dcp-orden").addEventListener("change", (e) => { _dcpOrden = e.target.value; renderDCPLista(); });
+  await renderDCPLista();
+}
+
+async function renderDCPLista() {
+  const cont = $("#dcp-lista"); if (!cont) return;
+  let lista;
+  try {
+    lista = await api("dcps", {});
+  } catch {
+    cont.innerHTML = `<div class="pal-empty">No se pudo cargar el catálogo de DCP.</div>`;
+    return;
+  }
+  const est = await api("estado", {});
+  const club = est.mi_club_n || 0;
+  const sub = $("#dcp-sub"); if (sub) sub.textContent = `${lista.length} desafíos activos`;
+  const aviso = $("#dcp-club-aviso");
+  if (aviso) {
+    aviso.innerHTML = club
+      ? `<div class="dcp-club-ok">⭐ Usando tus <b>${club}</b> cartas de Mi club para calcular el ahorro. <button class="linkish" id="dcp-subir">Añadir más</button></div>`
+      : `<div class="dcp-club-vacio">Marca las cartas que tienes para ver <b>cuánto ahorras</b> en cada desafío. <button class="btn btn-accent btn-sm" id="dcp-subir">📋 Sube tus cartas</button></div>`;
+    const sb = $("#dcp-subir"); if (sb) sb.addEventListener("click", abrirImportarClub);
+  }
+  const ord = _dcpOrdenar(lista);
+  cont.innerHTML = ord.map((d) => {
+    const costo = d.costo == null ? "Gratis" : _dineroCorto(d.costo);
+    const nuevo = d.es_nuevo ? `<span class="dcp-tag nuevo">NUEVO</span>` : "";
+    const rep = d.repetible ? `<span class="dcp-tag">🔁</span>` : "";
+    return `<div class="dcp-card" data-id="${d.id}" tabindex="0" role="button" title="Ver requisitos y calcular con tus cartas">
+      <img src="${imgOr(d.imagen)}" loading="lazy" alt="">
+      <div class="dcp-card-body">
+        <div class="dcp-card-t">${_esc(d.nombre || "")} ${nuevo}${rep}</div>
+        <div class="dcp-card-meta">
+          <span class="dcp-cat">${_esc(d.categoria || "")}</span>
+          <span>· ${d.n_retos || 1} reto${(d.n_retos || 1) === 1 ? "" : "s"}</span>
+          ${d.expira_en ? `<span>· ⏳ ${_esc(d.expira_en)}</span>` : ""}
+        </div>
+      </div>
+      <div class="dcp-card-costo"><span class="dcp-costo">${costo}</span><span class="dcp-costo-l">mercado</span></div>
+    </div>`;
+  }).join("");
+  cont.querySelectorAll(".dcp-card").forEach((c) => {
+    const ir = () => abrirDCPDetalle(c.dataset.id);
+    c.addEventListener("click", ir);
+    c.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ir(); } });
+  });
+}
+
+async function abrirDCPDetalle(id) {
+  const d = await api("dcp", { id });
+  if (d.error) { toast(d.error); return; }
+  const costo = d.costo == null ? "Gratis" : _dineroCorto(d.costo) + " monedas";
+  const retosHtml = (d.retos_parseados || []).map((r) => `
+    <div class="dcp-reto ${r.resolvable ? "" : "especial"}">
+      <div class="dcp-reto-h"><b>${_esc(r.nombre || "Reto")}</b>
+        <span class="dcp-reto-costo">${r.costo_mas_barato ? _dineroCorto(r.costo_mas_barato) : "—"}</span></div>
+      <ul class="dcp-reqs">${(r.requisitos || []).map((q) => `<li>${_esc(q)}</li>`).join("")}</ul>
+      ${r.resolvable ? "" : `<div class="dcp-nota">🔒 ${_esc(r.motivo || "requiere cartas especiales")} — solo costo de mercado</div>`}
+    </div>`).join("");
+
+  abrirModal(`<h3><button class="linkish dcp-back" id="dcp-back">← DCP</button> ${_esc(d.nombre || "")}</h3>
+    <div class="dcp-det-meta">
+      <span class="dcp-cat">${_esc(d.categoria || "")}</span>
+      ${d.expira_en ? `<span>⏳ ${_esc(d.expira_en)}</span>` : ""}
+      <span>💰 ${costo}</span>
+    </div>
+    ${d.descripcion ? `<p class="dcp-desc">${_esc(d.descripcion)}</p>` : ""}
+    <div id="dcp-calc" class="dcp-calc"><div class="spinner"></div></div>
+    <div class="dcp-retos">${retosHtml}</div>
+    <div class="row" style="justify-content:space-between">
+      <a class="btn" href="${_dcpFutgg(d.url)}" target="_blank" rel="noopener">🔗 Ver en FUT.GG</a>
+      <button class="btn" id="dcp-back2">← Volver</button>
+    </div>`, "modal-dcp");
+  $("#dcp-back").addEventListener("click", abrirDCP);
+  $("#dcp-back2").addEventListener("click", abrirDCP);
+
+  // "Con tus cartas": cálculo del ahorro (puede tardar un instante por el solver).
+  const calc = $("#dcp-calc");
+  const res = await api("dcp_calcular", { id });
+  if (!calc || !document.body.contains(calc)) return; // el usuario ya cerró/volvió
+  if (res.error) { calc.innerHTML = ""; return; }
+  if (!res.mi_club_n) {
+    calc.innerHTML = `<div class="dcp-calc-vacio">Marca tus cartas en <b>Mi club</b> para ver cuánto te ahorras.
+      <button class="btn btn-accent btn-sm" id="dcp-subir2">📋 Sube tus cartas</button></div>`;
+    const s2 = $("#dcp-subir2"); if (s2) s2.addEventListener("click", abrirImportarClub);
+    return;
+  }
+  const mercado = res.costo_mercado || 0;
+  const ahorro = res.ahorro || 0;
+  const conClub = Math.max(0, mercado - ahorro);
+  const pct = mercado ? Math.round((ahorro / mercado) * 100) : 0;
+  calc.innerHTML = `
+    <div class="dcp-ahorro">
+      <div class="dcp-ah-col"><span class="dcp-ah-l">Costo mercado</span><b>${_dineroCorto(mercado)}</b></div>
+      <div class="dcp-ah-col"><span class="dcp-ah-l">Con tus cartas</span><b class="ok">${_dineroCorto(conClub)}</b></div>
+      <div class="dcp-ah-col"><span class="dcp-ah-l">Ahorras</span><b class="save">${ahorro ? "-" + _dineroCorto(ahorro) : "—"}${ahorro ? ` · ${pct}%` : ""}</b></div>
+    </div>
+    <div class="dcp-ah-nota">${res.usados
+      ? `Colocas <b>${res.usados}</b> carta${res.usados === 1 ? "" : "s"} tuya${res.usados === 1 ? "" : "s"} · resueltos ${res.n_resueltos}/${res.n_resolubles} retos con requisitos legibles.`
+      : `Ninguna de tus cartas encaja aún en los retos resolubles (${res.n_resueltos}/${res.n_resolubles}). Los demás piden cartas especiales.`}
+      <span class="dcp-ah-est">Estimación sobre un 11; media/química calculadas por el motor.</span></div>`;
+}
+
 window.cerrarModal = cerrarModal;
 
 // ---------- armar con el DT (siempre en modo LOCAL, sin IA remota) ----------
@@ -1394,6 +1540,7 @@ function wireEventos() {
 
   $("#btn-chollos").addEventListener("click", abrirChollos);
   $("#btn-sbc").addEventListener("click", abrirSBC);
+  $("#btn-dcp").addEventListener("click", abrirDCP);
   $("#btn-comparar").addEventListener("click", abrirComparar);
   $("#btn-ia").addEventListener("click", toggleChat);
   $("#btn-club").addEventListener("click", abrirClub);
