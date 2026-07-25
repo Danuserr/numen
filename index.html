@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f172a">
+<title>The Squad</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+<meta name="apple-mobile-web-app-title" content="The Squad">
+<link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">⚽</span> THE <b>SQUAD</b></div>
+    <div class="topbar-controls">
+      <label class="field">
+        <span>Formación</span>
+        <select id="sel-formacion"></select>
+      </label>
+      <div class="segmented" id="seg-genero" role="group" aria-label="Género">
+        <button data-gen="mixto" class="on" aria-pressed="true">Mixto</button>
+        <button data-gen="M" aria-label="Masculino" aria-pressed="false">♂</button>
+        <button data-gen="F" aria-label="Femenino" aria-pressed="false">♀</button>
+      </div>
+      <label class="field"><span>Optimizar</span>
+        <select id="sel-objetivo">
+          <option value="equilibrado">⚖️ Equilibrado</option>
+          <option value="quimica">🧪 Máx. química</option>
+          <option value="media">⭐ Máx. media</option>
+        </select>
+      </label>
+      <label class="field"><span>Presupuesto</span>
+        <select id="sel-presupuesto">
+          <option value="" selected>Sin límite</option>
+          <option value="15000000">15M</option>
+          <option value="5000000">5M</option>
+          <option value="2000000">2M</option>
+          <option value="1000000">1M</option>
+          <option value="500000">500K</option>
+          <option value="250000">250K</option>
+          <option value="100000">100K</option>
+          <option value="50000">50K</option>
+        </select>
+      </label>
+      <label class="check" title="Usar solo cartas que se pueden comprar (con precio)">
+        <input type="checkbox" id="chk-negociables"> 💵 Negociables
+      </label>
+      <label class="check" title="Usar solo las cartas de tu club (marca las tuyas con ★)">
+        <input type="checkbox" id="chk-miclub"> ⭐ Mi club
+      </label>
+      <button class="btn btn-accent" id="btn-armar">⚡ Armar óptimo</button>
+      <button class="btn" id="btn-ia">🤖 DT local</button>
+      <button class="btn" id="btn-sbc">🧩 SBC</button>
+      <button class="btn" id="btn-chollos" title="Mucha media por poco precio: los mejores chollos del mercado">💎 Chollos</button>
+      <div class="mas-wrap">
+        <button class="btn" id="btn-mas" aria-haspopup="true" aria-expanded="false"
+                title="Más acciones (o pulsa ⌘K)">⋯ Más</button>
+        <div class="mas-menu" id="mas-menu" role="menu" hidden>
+          <button class="btn" id="btn-guardar">💾 Guardar</button>
+          <button class="btn" id="btn-cargar">📁 Cargar</button>
+          <button class="btn" id="btn-optpos" title="Reordenar tu 11 para máxima química, sin cambiar jugadores">🔀 Posiciones</button>
+          <button class="btn" id="btn-sugform" title="Probar todas las formaciones y recomendar la mejor para tu plantel">🎯 Sugerir formación</button>
+          <button class="btn" id="btn-comparar" title="Comparar jugadores lado a lado">⚖️ Comparar</button>
+          <button class="btn" id="btn-3d" title="Ver la cancha en 3D: cartas de pie, vista de estadio">🎥 3D</button>
+          <button class="btn" id="btn-export" title="Exportar como imagen PNG">🖼️ Exportar PNG</button>
+          <button class="btn" id="btn-club" title="Mi club: tus cartas marcadas + valor">🏛️ Mi club</button>
+          <button class="btn" id="btn-evolucion" title="Evolución del valor del equipo">📈 Evolución</button>
+          <div class="mas-sep"></div>
+          <div class="mas-row">
+            <button class="btn icon" id="btn-undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">↶</button>
+            <button class="btn icon" id="btn-redo" title="Rehacer (Ctrl+Shift+Z)" aria-label="Rehacer">↷</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+
+    <!-- Panel de jugadores -->
+    <aside class="panel panel-lista" aria-label="Jugadores">
+      <div class="panel-head">Jugadores <span class="count" id="lista-count"></span></div>
+      <div class="filtros">
+        <input id="buscar" class="input" type="text" placeholder="🔍 Buscar jugador…" autocomplete="off">
+        <div class="filtros-row">
+          <select id="f-pos" class="input sm"></select>
+          <select id="f-gen" class="input sm">
+            <option value="">Género</option><option value="M">♂</option><option value="F">♀</option>
+          </select>
+        </div>
+        <div id="f-ps-drop" class="ps-drop">
+          <button type="button" class="input ps-drop-btn" id="f-ps-btn"><span class="ps-lbl">Todos los PlayStyles</span><span class="caret">▾</span></button>
+          <div class="ps-drop-list hidden" id="f-ps-list"></div>
+        </div>
+        <label class="ps-plus-chk" title="Exigir que el PlayStyle elegido sea '+'"><input type="checkbox" id="f-ps-plus"> solo PlayStyle +</label>
+        <div class="filtros-row">
+          <input id="f-liga" class="input sm" list="dl-ligas" placeholder="Liga (escribe…)" autocomplete="off" spellcheck="false" title="Escribe para buscar una liga">
+          <datalist id="dl-ligas"></datalist>
+          <input id="f-nacion" class="input sm" list="dl-naciones" placeholder="Nación (escribe…)" autocomplete="off" spellcheck="false" title="Escribe para buscar una nación">
+          <datalist id="dl-naciones"></datalist>
+        </div>
+        <div class="filtros-row">
+          <select id="f-orden" class="input sm" title="Ordenar la lista por…">
+            <option value="media">Orden: Media</option>
+            <option value="precio">Orden: Precio</option>
+            <option value="velocidad">Orden: Ritmo</option>
+            <option value="tiro">Orden: Tiro</option>
+            <option value="pase">Orden: Pase</option>
+            <option value="regate">Orden: Regate</option>
+            <option value="defensa">Orden: Defensa</option>
+            <option value="fisico">Orden: Físico</option>
+            <option value="altura">Orden: Altura</option>
+            <option value="nombre">Orden: A-Z</option>
+          </select>
+        </div>
+        <div class="filtros-row">
+          <select id="f-acel" class="input sm" title="Tipo de aceleración">
+            <option value="">Aceleración</option>
+            <option value="EXPLOSIVE">⚡ Explosivo</option>
+            <option value="CONTROLLED">🎛️ Controlado</option>
+            <option value="LENGTHY">🐢 Largo</option>
+          </select>
+        </div>
+        <div class="filtros-row">
+          <select id="f-fili" class="input sm" title="Filigranas mínimas">
+            <option value="0">Filigranas</option>
+            <option value="3">★★★+</option><option value="4">★★★★+</option><option value="5">★★★★★</option>
+          </select>
+          <select id="f-pdebil" class="input sm" title="Pie malo mínimo">
+            <option value="0">Pie malo</option>
+            <option value="3">★★★+</option><option value="4">★★★★+</option><option value="5">★★★★★</option>
+          </select>
+        </div>
+        <label class="range"><span>Media ≥ <b id="f-media-val">0</b></span>
+          <input id="f-media" type="range" min="0" max="99" value="0"></label>
+        <label class="range"><span>Precio ≤ <b id="f-precio-val">∞</b></span>
+          <input id="f-precio" type="range" min="0" max="15000000" step="100000" value="15000000"></label>
+      </div>
+      <div class="lista" id="lista"></div>
+    </aside>
+
+    <!-- Campo -->
+    <section class="campo-col" aria-label="Cancha">
+      <div class="campo-head">
+        <div><h2 id="form-nombre">—</h2><p id="form-destaca"></p></div>
+        <div class="hud">
+          <button class="hud-btn" id="btn-equipo" title="Ver el panel de estadísticas del equipo">📊 Equipo</button>
+          <div class="hud-chip"><span>Química</span><b id="hud-quimica">0/33</b></div>
+          <div class="hud-chip" id="chip-rating" title="Valoración EA del once: floor((SUMA+CF)/N), la media que exige un SBC. Distinta del promedio aritmético."><span>Media EA</span><b id="hud-rating">0</b></div>
+          <div class="hud-chip"><span>Media</span><b id="hud-media">0</b></div>
+          <div class="hud-chip"><span id="hud-coste-lbl">Coste</span><b id="hud-coste">—</b></div>
+        </div>
+      </div>
+      <div id="coach" class="coach hidden"></div>
+      <div class="campo-wrap">
+        <div class="campo" id="campo"></div>
+      </div>
+    </section>
+
+    <!-- Ficha de detalle -->
+    <aside class="panel panel-detalle" id="detalle" aria-label="Estadísticas y ficha">
+      <div class="detalle-vacio">Pasa el ratón o haz clic en un jugador para ver su ficha.</div>
+    </aside>
+
+  </main>
+
+  <footer class="barra-inferior">
+    <div class="quimica-barra">
+      <span class="lbl">QUÍMICA DEL EQUIPO</span>
+      <div class="barra"><div class="barra-fill" id="chem-fill"></div></div>
+      <b id="chem-total">0/33</b>
+    </div>
+    <div class="fuente" id="fuente-precios" title="Datos incluidos en la app (seed offline), sin conexión a ningún servidor.">Datos: incluidos en la app</div>
+    <div class="estado" id="estado">cargando…</div>
+    <div class="totales">
+      <div class="tot" title="Valoración EA del once (la media que exige un SBC)"><span>MEDIA EA</span><b id="tot-rating">0</b></div>
+      <div class="tot"><span>MEDIA</span><b id="tot-media">0</b></div>
+      <div class="tot"><span id="tot-coste-lbl">COSTE TOTAL</span><b id="tot-coste">—</b></div>
+      <div class="tot"><span>OCUPADOS</span><b id="tot-ocupados">0/11</b></div>
+    </div>
+  </footer>
+
+</div>
+
+<!-- Chat DT (local, sin IA remota) -->
+<div id="chat" class="chat hidden">
+  <div class="chat-head"><span>🤖 DT · Asistente local</span><button id="chat-close" class="chat-x" title="Cerrar" aria-label="Cerrar chat">✕</button></div>
+  <div class="chat-msgs" id="chat-msgs"></div>
+  <div class="chat-input">
+    <input id="chat-text" type="text" autocomplete="off" placeholder="Pídeme algo… (p. ej. «arma un 4-3-3 barato»)">
+    <button id="chat-send" class="btn btn-accent" title="Enviar" aria-label="Enviar mensaje">➤</button>
+  </div>
+</div>
+
+<!-- Overlay modal (cargar/guardar/progreso) -->
+<div id="overlay" class="overlay hidden"><div class="modal" id="modal"></div></div>
+<div id="toast" class="toast hidden"></div>
+
+<script type="module" src="app.js?v=2"></script>
+<script type="module" src="js/mobile.js?v=1"></script>
+</body>
+</html>

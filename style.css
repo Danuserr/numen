@@ -1,0 +1,862 @@
+:root{
+  --bg-900:#0A0E14; --bg-800:#0F141C; --bg-700:#161D28; --bg-600:#1E2836;
+  --stroke:#26303F; --stroke-soft:#1A2230;
+  --accent:#00E5A0; --accent-glow:#00e5a044; --gold:#F5C451;
+  --danger:#FF4D5E; --warn:#FFB020;
+  --txt:#EAF0F7; --txt-mut:#8A98AC; --txt-dim:#7A88A0;
+  --c0:#3A4453; --c1:#FF7A45; --c2:#FFC24B; --c3:#00E5A0;
+  --shadow:0 8px 30px #00000066;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--sans);background:var(--bg-900);color:var(--txt);
+  overflow:hidden;-webkit-font-smoothing:antialiased;font-size:13px}
+::selection{background:var(--accent-glow)}
+b{font-weight:700}
+button{font-family:inherit;cursor:pointer}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:#2b3646;border-radius:6px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* La columna se limita al viewport (minmax(0,1fr)) para que la topbar ancha no
+   estire toda la app y empuje el panel de detalle fuera de pantalla. */
+#app{display:grid;grid-template-rows:auto 1fr 66px;grid-template-columns:minmax(0,1fr);height:100vh}
+
+/* ---------- Topbar ---------- */
+.topbar{display:flex;align-items:center;gap:10px 14px;padding:8px 16px;flex-wrap:wrap;min-height:58px;
+  background:linear-gradient(180deg,var(--bg-800),var(--bg-900));
+  border-bottom:1px solid var(--stroke)}
+.brand{font-size:16px;letter-spacing:.14em;font-weight:600;color:var(--txt)}
+.brand b{color:var(--accent)}
+.brand-mark{filter:drop-shadow(0 0 6px var(--accent-glow))}
+.topbar-controls{display:flex;align-items:center;gap:8px;margin-left:2px;flex-wrap:wrap}
+
+/* Menú "⋯ Más": lo secundario, sin robarle alto a la cancha */
+.mas-wrap{position:relative}
+.mas-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:60;min-width:210px;
+  display:flex;flex-direction:column;gap:4px;padding:7px;
+  background:var(--bg-800);border:1px solid var(--stroke);border-radius:11px;
+  box-shadow:0 14px 40px rgba(0,0,0,.55)}
+.mas-menu[hidden]{display:none}
+.mas-menu .btn{justify-content:flex-start;text-align:left;width:100%}
+.mas-sep{height:1px;background:var(--stroke);margin:3px 1px}
+.mas-row{display:flex;gap:4px}
+.mas-row .btn{width:auto;flex:1}
+#btn-mas[aria-expanded="true"]{background:var(--bg-700);border-color:var(--accent)}
+/* En el pie: una línea compacta que puede truncar sin empujar a nadie. */
+.estado{color:var(--txt-dim);font-size:10px;line-height:1.25;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:230px}
+.estado br{display:none}          /* el texto trae <br>: en el pie va en una línea */
+.field{display:flex;flex-direction:column;gap:2px}
+.field>span{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--txt-dim)}
+select,.input{background:var(--bg-700);color:var(--txt);border:1px solid var(--stroke);
+  border-radius:8px;padding:7px 9px;font-size:12px;outline:none;transition:.15s}
+select:focus,.input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow)}
+select{cursor:pointer;min-width:150px}
+
+.check{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--txt-mut);
+  cursor:pointer;user-select:none;white-space:nowrap;align-self:flex-end;padding-bottom:6px}
+.check input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
+.segmented{display:flex;background:var(--bg-700);border:1px solid var(--stroke);
+  border-radius:8px;overflow:hidden}
+.segmented button{background:transparent;border:0;color:var(--txt-mut);padding:7px 12px;font-size:12px;font-weight:600}
+.segmented button.on{background:var(--accent);color:#04120c}
+
+.btn{background:var(--bg-700);border:1px solid var(--stroke);color:var(--txt);
+  border-radius:8px;padding:8px 13px;font-size:12px;font-weight:600;transition:.15s}
+.btn:hover{background:var(--bg-600);border-color:#33465b;transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btn-accent{background:linear-gradient(180deg,#00f0a8,#00c489);color:#04120c;border-color:#00c489;
+  box-shadow:0 4px 16px var(--accent-glow)}
+.btn-accent:hover{filter:brightness(1.08)}
+
+/* ---------- Layout ---------- */
+.layout{display:grid;grid-template-columns:322px 1fr 344px;overflow:hidden;min-height:0}
+.panel{background:var(--bg-800);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.panel-lista{border-right:1px solid var(--stroke)}
+.panel-detalle{border-left:1px solid var(--stroke)}
+.panel-head{padding:13px 15px 9px;font-size:11px;text-transform:uppercase;letter-spacing:.1em;
+  color:var(--txt-mut);font-weight:700;display:flex;align-items:center;gap:8px}
+.count{margin-left:auto;color:var(--accent);font-weight:700;letter-spacing:normal;text-transform:none}
+
+/* ---------- Filtros ---------- */
+.filtros{padding:0 13px 10px;display:flex;flex-direction:column;gap:8px;
+  border-bottom:1px solid var(--stroke-soft)}
+.filtros-row{display:flex;gap:8px}
+.input.sm{flex:1;min-width:0}
+.range{display:flex;flex-direction:column;gap:3px;font-size:10px;color:var(--txt-mut)}
+.range b{color:var(--txt)}
+input[type=range]{-webkit-appearance:none;height:4px;background:var(--bg-600);border-radius:4px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+  background:var(--accent);cursor:pointer;box-shadow:0 0 6px var(--accent-glow)}
+
+/* ---------- Lista de jugadores ---------- */
+.lista{flex:1;overflow-y:auto;padding:8px}
+.chip{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:10px;cursor:grab;
+  border:1px solid transparent;transition:.12s;user-select:none}
+.chip:hover{background:var(--bg-700);border-color:var(--stroke)}
+.chip:active{cursor:grabbing}
+.chip.dragging{opacity:.4}
+.chip img{width:34px;height:47px;object-fit:contain;flex:none;filter:drop-shadow(0 2px 3px #0008)}
+.chip-info{min-width:0;flex:1}
+.chip-nombre{font-weight:600;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip-sub{font-size:10.5px;color:var(--txt-dim);display:flex;gap:6px;align-items:center}
+.chip-pos{color:var(--txt-mut);font-weight:700}
+.chip-ovr{font-weight:800;font-size:15px;min-width:26px;text-align:center;
+  font-variant-numeric:tabular-nums}
+.ovr-oro{color:var(--gold)} .ovr-plata{color:#cdd6e2} .ovr-bronce{color:#c58a5b}
+.chip-precio{margin-left:auto;font-size:11px;color:var(--accent);font-weight:700;flex:none}
+.chip-star{background:none;border:none;color:#3a4656;font-size:16px;cursor:pointer;padding:0 2px 0 4px;
+  flex:none;line-height:1;transition:.12s}
+.chip-star:hover{color:var(--gold);transform:scale(1.15)}
+.chip-star.on{color:var(--gold);text-shadow:0 0 6px #f5c45166}
+.btn.icon{padding:8px 11px;font-size:15px;line-height:1}
+.badge{font-size:8px;padding:1px 4px;border-radius:4px;font-weight:800;letter-spacing:.04em}
+.badge.ico{background:#e7d48a22;color:#e7d48a;border:1px solid #e7d48a55}
+.badge.hero{background:#c084fc22;color:#c084fc;border:1px solid #c084fc55}
+
+/* ---------- Campo ---------- */
+.campo-col{display:flex;flex-direction:column;min-height:0;min-width:0;background:
+  radial-gradient(120% 90% at 50% 0%, #10202a, var(--bg-900))}
+.campo-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 20px 6px;flex-wrap:wrap}
+.campo-head h2{font-size:19px;font-weight:700;letter-spacing:.02em}
+.campo-head p{font-size:11px;color:var(--txt-mut)}
+.hud{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.hud-chip{background:#0009;border:1px solid var(--stroke);border-radius:10px;padding:6px 12px;text-align:center;backdrop-filter:blur(4px)}
+.hud-chip span{display:block;font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--txt-dim)}
+.hud-chip b{font-size:16px;font-variant-numeric:tabular-nums}
+.campo-wrap{flex:1;display:flex;justify-content:center;align-items:center;min-height:0;padding:6px 12px 16px}
+/* aspect-ratio: a la cancha SIEMPRE la limita la altura, así que un ratio más
+   ancho (.66 -> .78) aprovecha el ancho que sobraba y agranda las cartas. */
+.campo{position:relative;height:100%;max-height:880px;aspect-ratio:.78;max-width:100%;border-radius:16px;
+  overflow:hidden;
+  background:
+    /* brillo diagonal arriba-derecha (sheen tipo FUT) */
+    linear-gradient(118deg,transparent 50%,rgba(255,255,255,.045) 63%,rgba(255,255,255,.09) 70%,transparent 80%),
+    /* luz cenital */
+    radial-gradient(85% 55% at 50% -6%,rgba(200,255,230,.11),transparent 60%),
+    /* viñeta: bordes oscuros (suave, para que luzca el verde) */
+    radial-gradient(132% 118% at 50% 46%,transparent 54%,rgba(0,0,0,.38) 100%),
+    /* verde base: césped FUT más vivo */
+    linear-gradient(180deg,#1e8a4a,#17773d 52%,#0f5f30);
+  box-shadow:var(--shadow),inset 0 0 110px #00000044}
+/* franjas del corte de césped (dos tonos, tipo mowing) */
+.campo::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(255,255,255,.055) 0 8.5%,rgba(0,0,0,.055) 8.5% 17%)}
+/* líneas del campo completas (SVG: áreas, arcos, círculo, esquinas, portería) */
+.campo::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:url("img/pitch.svg") center/100% 100% no-repeat}
+
+/* slot */
+.slot{position:absolute;transform:translate(-50%,-50%);width:15%;
+  display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;
+  transition:transform .12s}
+.slot:hover{transform:translate(-50%,-50%) scale(1.05);z-index:5}
+.slot-lbl{font-size:9px;font-weight:800;letter-spacing:.06em;color:#cfe;text-shadow:0 1px 2px #000}
+.slot-card{position:relative;width:100%;aspect-ratio:.72;border-radius:9px;
+  display:flex;align-items:flex-end;justify-content:center;
+  background:#0b1220cc;border:1.5px solid #38506a;overflow:visible}
+.slot-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+  filter:drop-shadow(0 3px 5px #0009)}
+.slot.vacio .slot-card{border-style:dashed;border-color:#3a4a5e;background:#0b122055}
+.slot.vacio .slot-card::after{content:"+";color:#4a5a6e;font-size:26px;font-weight:300;
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.slot.fuera .slot-card{border-color:var(--warn);box-shadow:0 0 0 2px #ffb02033}
+.slot.dragover .slot-card{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow),0 0 18px var(--accent-glow)}
+.slot-drag{cursor:grab}
+/* diamantes de quimica */
+.chem{position:absolute;bottom:-9px;left:50%;transform:translateX(-50%);
+  display:flex;gap:2px;padding:2px 4px;background:#000a;border-radius:20px;border:1px solid var(--stroke)}
+.diamond{width:7px;height:7px;transform:rotate(45deg);background:var(--c0);border-radius:1px;transition:.2s}
+.chem[data-q="1"] .diamond.on{background:var(--c1)}
+.chem[data-q="2"] .diamond.on{background:var(--c2)}
+.chem[data-q="3"] .diamond.on{background:var(--c3);box-shadow:0 0 5px var(--c3)}
+
+/* ---------- Cancha 3D: vista de estadio, cartas de pie (nivel 10) ---------- */
+.btn.on{background:var(--accent);color:#04120c;border-color:var(--accent);font-weight:700}
+/* perspectiva en el contenedor + PARALLAX: el punto de fuga sigue al cursor */
+.campo-wrap{perspective:1150px;
+  perspective-origin:calc(50% + var(--mx,0%)) calc(24% + var(--my,0%));
+  transition:perspective-origin .12s linear}
+.campo.tresd{
+  overflow:visible;                 /* preserve-3d exige overflow visible */
+  transform-style:preserve-3d;
+  transform:rotateX(42deg) scale(.9);
+  transition:transform .5s cubic-bezier(.2,.8,.2,1);
+  /* hereda el césped y las líneas FUT del campo base; aquí solo la profundidad */
+  box-shadow:var(--shadow), inset 0 0 150px #000000aa, 0 44px 90px -22px #000d;
+}
+/* franjas de corte del césped, un poco más marcadas */
+.campo.tresd::before{background:repeating-linear-gradient(0deg,#ffffff0a 0 8%,transparent 8% 16%)}
+/* en 3D las líneas se ven más brillantes (compensa la inclinación) */
+.campo.tresd::after{filter:brightness(1.22) contrast(1.04)}
+.campo.tresd .slot{transform-style:preserve-3d}
+/* la carta se levanta perpendicular al césped, de cara a la cámara (standee) */
+.campo.tresd .slot-card{
+  transform-origin:bottom center;
+  transform:rotateX(-42deg);
+  transition:transform .18s ease, filter .18s ease;
+  filter:drop-shadow(0 14px 10px #000b) drop-shadow(0 3px 3px #0008);
+}
+/* hover: se eleva, se acerca y brilla */
+.campo.tresd .slot:hover{transform:translate(-50%,-50%);z-index:30}
+.campo.tresd .slot:hover .slot-card{
+  transform:rotateX(-42deg) translateY(-12%) scale(1.09);
+  filter:drop-shadow(0 24px 16px #000d) drop-shadow(0 0 14px var(--accent-glow));
+}
+/* sombra de contacto sobre el césped (en el slot, sin contrarrotar → queda en el suelo) */
+.campo.tresd .slot::after{
+  content:"";position:absolute;left:50%;bottom:-3%;transform:translateX(-50%);
+  width:66%;height:15%;border-radius:50%;
+  background:radial-gradient(ellipse at center,#000e,transparent 70%);
+  z-index:-1;pointer-events:none;filter:blur(1px);
+}
+/* etiqueta de posición más legible sobre el césped */
+.campo.tresd .slot-lbl{text-shadow:0 2px 4px #000,0 0 3px #000}
+/* animación: las cartas se "ponen de pie" al activar el 3D */
+.campo.tresd.just3d .slot-card{animation:poner3d .6s cubic-bezier(.2,.85,.25,1)}
+@keyframes poner3d{
+  from{transform:rotateX(4deg) scaleY(.5);opacity:.2}
+  to{transform:rotateX(-42deg);opacity:1}
+}
+
+/* ---------- Ficha de detalle ---------- */
+.detalle-vacio{padding:30px 18px;color:var(--txt-dim);text-align:center;font-size:12px}
+.lista-vacia{padding:28px 16px;color:var(--txt-mut);text-align:center;font-size:12.5px;
+  display:flex;flex-direction:column;gap:12px;align-items:center}
+.ps-plus-chk{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--txt-mut);cursor:pointer}
+.ps-plus-chk input{accent-color:var(--accent)}
+/* Colocar sin arrastrar: botón ＋ del chip, chip armado y casillas como destino */
+.chip-place{background:none;border:0;color:var(--txt-dim);font-size:17px;font-weight:800;
+  line-height:1;padding:0 3px;cursor:pointer;border-radius:6px}
+.chip-place:hover{color:var(--accent)}
+.chip.armado{outline:2px solid var(--accent);outline-offset:-2px;background:var(--accent-glow);border-radius:10px}
+body.modo-colocar #campo{cursor:copy}
+body.modo-colocar .slot .slot-card{outline:2px dashed var(--accent);outline-offset:2px}
+body.modo-colocar .slot.vacio .slot-card{box-shadow:0 0 0 3px var(--accent-glow)}
+
+/* Deleite: pulso al alcanzar química 33 */
+@keyframes pulso33{0%{box-shadow:0 0 0 0 var(--accent)}55%{box-shadow:0 0 12px 4px var(--accent-glow)}100%{box-shadow:0 0 0 0 transparent}}
+.pulso33{animation:pulso33 .85s ease}
+
+/* Onboarding / bienvenida */
+.onb-list{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.onb-list>div{font-size:12.5px;color:var(--txt-mut);line-height:1.55}
+.onb-list b{color:var(--txt)}
+
+/* Mi club (cabecera con valor) */
+.club-head{display:flex;justify-content:space-between;align-items:center;padding:2px 2px 8px;
+  font-size:12.5px;color:var(--txt-mut)}
+.club-head b{color:var(--gold);font-size:15px;font-variant-numeric:tabular-nums}
+
+/* Chollos del mercado */
+.chollos-list{max-height:min(52vh,380px);overflow-y:auto;margin-top:6px;display:flex;flex-direction:column;gap:3px}
+.chollo-row{display:flex;align-items:center;gap:9px;padding:5px 7px;border-radius:8px;cursor:pointer;
+  font-size:12.5px;border:1px solid transparent}
+.chollo-row:hover{background:var(--bg-700);border-color:var(--stroke)}
+.chollo-row .ch-pos-i{width:18px;color:var(--txt-dim);font-weight:800;text-align:center;font-size:11px}
+.chollo-row img{width:30px;height:41px;object-fit:contain}
+.chollo-row .ch-nom{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chollo-row .ch-pos{color:var(--txt-dim);font-size:10.5px}
+.chollo-row .ch-precio{color:var(--gold);font-weight:700;font-variant-numeric:tabular-nums}
+
+/* Ayuda de atajos */
+.ayuda-list{display:flex;flex-direction:column;gap:8px;margin:6px 0}
+.ayuda-list>div{display:flex;align-items:center;gap:10px;font-size:13px}
+.ayuda-list span{color:var(--txt-mut)}
+kbd{background:var(--bg-600);border:1px solid var(--stroke);border-radius:6px;padding:2px 7px;
+  font-size:11px;font-family:var(--sans);color:var(--txt);min-width:20px;text-align:center;display:inline-block}
+
+/* Paleta de comandos (⌘K) */
+.pal-list{max-height:min(50vh,340px);overflow-y:auto;margin-top:8px;display:flex;flex-direction:column;gap:2px}
+.pal-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px}
+.pal-row:hover,.pal-row.sel{background:var(--bg-700)}
+.pal-row.sel{outline:1px solid var(--accent)}
+.pal-i{width:20px;text-align:center}
+.pal-empty{padding:16px;text-align:center;color:var(--txt-dim);font-size:12px}
+
+/* Mi club: estado vacío e importación por lotes */
+.club-vacio{padding:14px 8px;font-size:12.5px;line-height:1.5;color:var(--txt-mut)}
+.club-vacio b{color:var(--txt)}
+.imp-txt{width:100%;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:12px;line-height:1.5;padding:8px 10px}
+.imp-ok{margin:8px 0 4px;font-size:13px;color:var(--txt)}
+.imp-avisos{max-height:150px;overflow-y:auto;font-size:11.5px;color:var(--txt-mut);
+  background:var(--bg-700);border:1px solid var(--stroke);border-radius:8px;padding:7px 9px;margin-top:6px}
+.imp-avisos.err{border-color:#7a4a4a}
+.imp-avisos b{color:var(--txt);display:block;margin-bottom:3px}
+
+/* Evolución del valor del equipo */
+.evo-stats{display:flex;gap:8px;margin:4px 0 10px}
+.evo-stats>div{flex:1;background:var(--bg-700);border:1px solid var(--stroke);border-radius:10px;
+  padding:8px;display:flex;flex-direction:column;align-items:center;gap:1px}
+.evo-stats span{font-size:10px;color:var(--txt-dim);text-transform:uppercase;letter-spacing:.4px}
+.evo-stats b{font-size:20px;font-variant-numeric:tabular-nums}
+.evo-delta{font-size:11px;font-weight:600}
+.evo-delta.up{color:#3DDC97}
+.evo-delta.down{color:#FF6B6B}
+.evo-cap{font-size:11px;color:var(--txt-mut);margin:8px 2px 2px}
+.evo-svg{width:100%;height:auto;display:block}
+.evo-fechas{display:flex;justify-content:space-between;font-size:10px;color:var(--txt-dim);margin-top:4px}
+
+/* Comparar plantillas: columnas lado a lado */
+.cmp-pl{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.cmp-plcol{flex:1;min-width:110px;background:var(--bg-700);border:1px solid var(--stroke);
+  border-radius:10px;padding:8px;text-align:center;display:flex;flex-direction:column;gap:4px;align-items:center}
+.cmp-plcol .cmp-nom{font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cmp-plcol .cmp-sub{font-size:10px;color:var(--txt-dim)}
+.cmp-metric{font-size:11.5px;color:var(--txt-mut);font-variant-numeric:tabular-nums}
+.cmp-metric.best{color:var(--accent);font-weight:800}
+
+/* Modal "sugerir formación": ranking clicable */
+.sugform-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;
+  cursor:pointer;border:1px solid transparent;font-size:12.5px}
+.sugform-row:hover{background:var(--bg-700);border-color:var(--stroke)}
+.sugform-row.best{border-color:var(--accent);background:var(--accent-glow)}
+.sugform-row .sf-pos{width:20px;color:var(--txt-dim);font-weight:800;text-align:center}
+.sugform-row .sf-nom{flex:1;font-weight:600}
+.sugform-row .sf-q{color:var(--accent);font-variant-numeric:tabular-nums}
+.sugform-row .sf-m{color:var(--gold);font-variant-numeric:tabular-nums;width:52px;text-align:right}
+.detalle{padding:14px;display:flex;flex-direction:column;gap:12px;overflow-y:auto}
+.det-top{display:flex;gap:12px;align-items:center}
+.det-top img{width:104px;height:144px;object-fit:contain;filter:drop-shadow(0 4px 8px #000a)}
+.det-id h3{font-size:18px;font-weight:700;line-height:1.1}
+.det-id .sub{color:var(--txt-mut);font-size:12px;margin-top:2px}
+.det-precio{margin-top:6px;color:var(--gold);font-weight:800;font-size:15px}
+.stat-grid{display:flex;flex-direction:column;gap:6px}
+.stat{display:grid;grid-template-columns:34px 28px 1fr 30px;align-items:center;gap:8px}
+.stat .k{font-size:10px;font-weight:700;color:var(--txt-dim)}
+.stat .v{font-size:14px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.stat .bar{height:7px;border-radius:5px;background:var(--bg-600);overflow:hidden}
+.stat .bar i{display:block;height:100%;border-radius:5px}
+.det-meta{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:11.5px;color:var(--txt-mut)}
+.det-meta b{color:var(--txt);font-weight:600}
+.det-sec-t{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--txt-dim);margin-top:2px}
+
+/* ---------- Panel de estadísticas: kit visual (radar, medidores, anillos, pills) ---------- */
+.stat .stat-d{font-size:10px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.stat-d.up{color:var(--accent)} .stat-d.down{color:var(--danger)} .stat-d.eq{color:var(--txt-dim)}
+b.stars{color:var(--gold);font-weight:700;letter-spacing:1px}
+/* radar / hexágono */
+.radar{display:block}
+.radar .rad-grid{fill:none;stroke:var(--stroke);stroke-width:1}
+.radar .rad-ax{stroke:var(--stroke);stroke-width:1}
+.radar .rad-fill{fill-opacity:.22;stroke-width:2;stroke-linejoin:round}
+.radar .rad-lbl{fill:var(--txt-mut);font-size:10px;font-weight:800;font-family:var(--sans)}
+/* medidores horizontales (líneas del equipo) */
+.mtr{display:grid;grid-template-columns:34px 1fr 30px;align-items:center;gap:8px}
+.mtr-k{font-size:10px;font-weight:800;color:var(--txt-dim)}
+.mtr-bar{height:8px;border-radius:6px;background:var(--bg-600);overflow:hidden}
+.mtr-bar i{display:block;height:100%;border-radius:6px;transition:width .4s cubic-bezier(.2,.8,.2,1)}
+.mtr-v{font-size:13px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+/* anillo (ring gauge) para la aptitud */
+.ring{position:relative;width:62px;height:62px;border-radius:50%;flex:0 0 auto;
+  background:conic-gradient(var(--col) calc(var(--v)*1%),var(--bg-600) 0);
+  display:grid;place-items:center;text-align:center}
+.ring::before{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--bg-800)}
+.ring-v{position:relative;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.ring-l{position:relative;font-size:8px;text-transform:uppercase;letter-spacing:.06em;color:var(--txt-dim)}
+/* pills genéricas (aceleración, work rate, estados) */
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;
+  padding:3px 9px;border-radius:20px;background:var(--bg-700);border:1px solid var(--stroke);color:var(--txt-mut);white-space:nowrap}
+.pill.ok{border-color:var(--accent);color:var(--accent)}
+.pill.warn{border-color:var(--warn);color:var(--warn)}
+.pill.danger{border-color:var(--danger);color:var(--danger)}
+/* ficha: radar + anillo + pills */
+.ficha-viz{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.radar-wrap{flex:0 0 auto}
+.ficha-rings{display:flex;flex-direction:column;align-items:center;gap:8px;flex:1}
+.ficha-pills{display:flex;flex-wrap:wrap;gap:6px}
+
+/* ---------- Panel de estadísticas: dashboard de EQUIPO ---------- */
+.detalle.equipo{gap:10px}
+.eq-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.eq-head h3{font-size:15px;font-weight:800}
+.eq-head .sub{font-size:11px;color:var(--txt-mut);margin-top:1px}
+.eq-rating{text-align:center;background:var(--bg-700);border:1px solid var(--stroke);border-radius:10px;padding:4px 12px}
+.eq-rating span{display:block;font-size:8px;letter-spacing:.08em;color:var(--txt-dim);text-transform:uppercase}
+.eq-rating b{font-size:22px;font-variant-numeric:tabular-nums;line-height:1}
+.eq-salud{display:flex;flex-wrap:wrap;gap:6px}
+.eq-radar{display:flex;align-items:center;gap:8px}
+.eq-big{display:flex;flex-direction:column;gap:8px;flex:1}
+.bigmtr{position:relative;background:var(--bg-700);border:1px solid var(--stroke);border-radius:10px;padding:7px 10px 9px}
+.bigmtr b{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+.bigmtr span{font-size:9px;letter-spacing:.06em;color:var(--txt-dim);margin-left:6px;text-transform:uppercase}
+.bigmtr i{display:block;position:absolute;left:0;bottom:0;height:3px;border-radius:0 3px 3px 0;transition:width .4s}
+.eq-lineas{display:flex;flex-direction:column;gap:6px}
+/* barra segmentada de distribución de química */
+.chem-seg{display:flex;gap:2px;height:20px;border-radius:6px;overflow:hidden;margin-bottom:2px}
+.cseg{display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#04120c}
+.cseg.c3{background:var(--accent)} .cseg.c2{background:var(--gold)}
+.cseg.c1{background:var(--warn)} .cseg.c0{background:var(--danger);color:#fff}
+.qline{display:flex;align-items:baseline;gap:8px;font-size:11px;margin-bottom:3px}
+.qline-t{flex:0 0 62px;color:var(--txt-dim);text-transform:uppercase;font-size:9px;letter-spacing:.06em}
+.qtags{display:flex;flex-wrap:wrap;gap:4px}
+.qtag{font-size:10px;padding:2px 7px;border-radius:20px;background:var(--bg-700);border:1px solid var(--stroke);color:var(--txt-mut)}
+.qtag.ok{border-color:var(--accent-glow);color:var(--txt)}
+.qtag.max{border-color:var(--accent);color:var(--accent)}
+.eq-coste{display:flex;gap:8px}
+.eq-coste>div{flex:1;background:var(--bg-700);border:1px solid var(--stroke);border-radius:9px;padding:6px 8px;text-align:center}
+.eq-coste span{display:block;font-size:8px;letter-spacing:.05em;color:var(--txt-dim);text-transform:uppercase}
+.eq-coste b{font-size:13px;font-variant-numeric:tabular-nums}
+/* botón del HUD "Equipo" */
+.hud-btn{background:var(--bg-700);border:1px solid var(--stroke);color:var(--txt-mut);border-radius:10px;
+  padding:0 12px;font-size:12px;font-weight:700;cursor:pointer;transition:.12s}
+.hud-btn:hover{border-color:var(--accent);color:var(--txt)}
+.ps{display:flex;flex-wrap:wrap;gap:5px}
+.ps .tag{font-size:10.5px;padding:3px 8px;border-radius:20px;background:var(--bg-700);border:1px solid var(--stroke)}
+.ps .tag.plus{background:#00e5a018;border-color:#00e5a055;color:var(--accent);font-weight:700}
+.det-acciones{display:flex;gap:8px;margin-top:2px}
+.det-acciones .btn{flex:1;text-align:center}
+
+/* Profundidad / alternativas por casilla */
+.alts{margin-top:6px}
+.alts-row{display:flex;gap:8px;overflow-x:auto;padding:6px 2px}
+.alt{flex:none;width:66px;display:flex;flex-direction:column;align-items:center;gap:2px;
+  cursor:pointer;padding:5px 3px;border-radius:9px;border:1px solid var(--stroke);background:var(--bg-700);position:relative;transition:.12s}
+.alt:hover{border-color:var(--accent);transform:translateY(-2px)}
+.alt img{width:44px;height:60px;object-fit:contain}
+.alt .chip-ovr{position:absolute;top:3px;left:4px;font-size:11px}
+.alt small{font-size:9.5px;color:var(--txt-mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62px}
+
+/* ---------- Barra inferior ---------- */
+.barra-inferior{display:flex;align-items:center;gap:24px;padding:0 22px;
+  background:linear-gradient(0deg,var(--bg-800),var(--bg-900));border-top:1px solid var(--stroke)}
+.quimica-barra{display:flex;align-items:center;gap:12px;flex:1;max-width:560px}
+.quimica-barra .lbl{font-size:10px;letter-spacing:.1em;color:var(--txt-dim);font-weight:700;white-space:nowrap}
+.barra{flex:1;height:10px;background:var(--bg-600);border-radius:8px;overflow:hidden}
+.barra-fill{height:100%;width:0;border-radius:8px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));
+  transition:width .35s cubic-bezier(.2,.8,.2,1)}
+.quimica-barra>b{font-size:17px;font-variant-numeric:tabular-nums;min-width:56px}
+.fuente{margin-left:auto;font-size:10px;color:var(--txt-dim);white-space:nowrap;
+  padding-right:22px;cursor:help}
+.totales{display:flex;gap:26px}
+.tot{text-align:right}
+.tot span{display:block;font-size:9px;letter-spacing:.08em;color:var(--txt-dim)}
+.tot b{font-size:17px;font-variant-numeric:tabular-nums}
+
+/* ---------- Overlay / modal / toast ---------- */
+.overlay{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:50}
+.overlay.hidden{display:none}
+.modal{background:var(--bg-800);border:1px solid var(--stroke);border-radius:14px;padding:20px;
+  min-width:340px;max-width:440px;box-shadow:var(--shadow)}
+.modal h3{font-size:16px;margin-bottom:12px}
+.modal .row{display:flex;gap:8px;margin-top:14px;justify-content:flex-end}
+.mm-url{margin-top:10px;padding:11px 12px;border-radius:9px;background:var(--bg-900,#0a0e14);
+  border:1px solid var(--stroke);font-family:var(--mono,ui-monospace,monospace);font-size:13px;
+  color:var(--accent);word-break:break-all;user-select:all;-webkit-user-select:all}
+.plantilla-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;cursor:pointer;border:1px solid transparent}
+.plantilla-item:hover{background:var(--bg-700);border-color:var(--stroke)}
+.plantilla-item .x{margin-left:auto;color:var(--danger);opacity:.6}
+.plantilla-item .x:hover{opacity:1}
+.modal input[type=number]{background:var(--bg-700);color:var(--txt);border:1px solid var(--stroke);
+  border-radius:7px;padding:6px 8px;font-size:13px;outline:none;width:66px;text-align:center}
+.modal input[type=number]:focus{border-color:var(--accent)}
+/* Chat DT-IA (drawer derecho) */
+.chat{position:fixed;top:0;right:0;width:380px;max-width:92vw;height:100vh;z-index:40;
+  background:var(--bg-800);border-left:1px solid var(--stroke);display:flex;flex-direction:column;
+  box-shadow:-12px 0 40px #0009;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.chat.hidden{transform:translateX(105%)}
+.chat-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;
+  border-bottom:1px solid var(--stroke);font-weight:700;font-size:14px}
+.chat-x{background:none;border:0;color:var(--txt-mut);font-size:16px;cursor:pointer}
+.chat-x:hover{color:var(--txt)}
+.chat-msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.chat-msg{max-width:88%;padding:9px 12px;border-radius:12px;font-size:13px;line-height:1.5;white-space:normal}
+.chat-msg.user{align-self:flex-end;background:var(--accent);color:#04120c;border-bottom-right-radius:4px}
+.chat-msg.assistant{align-self:flex-start;background:var(--bg-700);border:1px solid var(--stroke);border-bottom-left-radius:4px}
+.chat-input{display:flex;gap:8px;padding:12px;border-top:1px solid var(--stroke)}
+.chat-input input{flex:1;background:var(--bg-700);color:var(--txt);border:1px solid var(--stroke);
+  border-radius:10px;padding:10px 12px;font-size:13px;outline:none}
+.chat-input input:focus{border-color:var(--accent)}
+.chat-input .btn{padding:10px 14px}
+.chat-input input:disabled{opacity:.6}
+.chat-attach{background:var(--bg-700);border:1px solid var(--stroke);color:var(--txt-mut);
+  border-radius:10px;padding:8px 10px;font-size:15px;cursor:pointer;flex:0 0 auto}
+.chat-attach:hover{border-color:var(--accent);color:var(--txt)}
+
+/* Vista previa de la imagen adjunta + miniatura en el mensaje */
+.chat-preview{padding:8px 12px 0}
+.chat-preview.hidden{display:none}
+.prev-wrap{position:relative;display:inline-block}
+.prev-wrap img{max-height:96px;max-width:100%;border-radius:8px;border:1px solid var(--stroke);display:block}
+.prev-x{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;
+  background:var(--bg-800);border:1px solid var(--stroke);color:var(--txt);cursor:pointer;font-size:11px;line-height:1}
+.prev-x:hover{border-color:var(--danger);color:var(--danger)}
+.msg-img{display:block;max-width:100%;max-height:220px;border-radius:8px;margin-bottom:6px}
+
+/* Coach proactivo (banner determinista sobre el campo) */
+.coach{display:flex;align-items:center;gap:9px;margin:0 0 8px;padding:8px 12px;border-radius:10px;
+  font-size:12.5px;line-height:1.3}
+.coach.hidden{display:none}
+.coach.ok{background:var(--accent-glow);color:var(--txt);border:1px solid var(--accent-glow)}
+.coach.warn{background:var(--bg-700);border:1px solid var(--warn);color:var(--txt-mut)}
+.coach-ico{font-size:14px;flex:0 0 auto}
+.coach-txt{flex:1}
+.coach-fix{margin-left:auto;background:var(--accent);color:#04120c;border:0;border-radius:8px;
+  padding:5px 11px;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;flex:0 0 auto}
+.coach-fix:hover{filter:brightness(1.08)}
+
+.fuente.viejo{color:var(--warn)}
+
+.nudge{color:var(--warn);font-size:11px}
+.det-consigue{background:var(--bg-700);border:1px solid var(--warn);border-radius:8px;
+  padding:8px 10px;font-size:12px;color:var(--txt);line-height:1.4;margin:8px 0}
+.tag .ps-ic{margin-right:4px;font-size:12px}
+.tag .ps-logo{width:14px;height:14px;margin-right:4px;vertical-align:middle;object-fit:contain}
+
+/* Desplegable propio del filtro de PlayStyles (con logos) */
+.ps-drop{position:relative}
+.ps-drop-btn{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;cursor:pointer}
+.ps-drop-btn .ps-lbl{display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ps-drop-btn .caret{color:var(--txt-mut);font-size:10px;flex:0 0 auto;margin-left:6px}
+.ps-drop-list{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:30;max-height:300px;overflow-y:auto;
+  background:var(--bg-800);border:1px solid var(--stroke);border-radius:10px;box-shadow:0 12px 30px #0009;padding:4px}
+.ps-drop-list.hidden{display:none}
+.ps-opt{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:6px;cursor:pointer;font-size:13px}
+.ps-opt:hover{background:var(--bg-700)}
+.ps-opt .ps-ic{width:20px;text-align:center}
+.ps-logo{width:20px;height:20px;object-fit:contain;flex:0 0 auto}
+.ps-logo.sm{width:15px;height:15px}
+
+/* Comparar jugadores */
+.cmp-sug{display:flex;flex-direction:column;gap:2px;max-height:160px;overflow-y:auto;margin-top:4px}
+.cmp-op{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;cursor:pointer;font-size:13px}
+.cmp-op:hover{background:var(--bg-700)}
+.cmp-op-n{flex:1}
+.cmp-op small{color:var(--txt-mut)}
+.cmp-tabla{display:flex;gap:8px;margin-top:10px;justify-content:center;flex-wrap:wrap}
+.cmp-col{position:relative;flex:1;min-width:120px;max-width:160px;background:var(--bg-700);
+  border:1px solid var(--stroke);border-radius:10px;padding:8px;text-align:center}
+.cmp-col img{height:96px;object-fit:contain}
+.cmp-x{position:absolute;top:4px;right:4px;background:none;border:0;color:var(--txt-dim);cursor:pointer;font-size:12px}
+.cmp-x:hover{color:var(--danger)}
+.cmp-nom{font-weight:700;font-size:12.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmp-sub{font-size:12px;color:var(--txt-mut);margin:2px 0}
+.cmp-precio{font-size:11px;color:var(--gold);margin-bottom:6px}
+.cmp-stat{display:flex;justify-content:space-between;font-size:12px;padding:2px 4px;border-radius:4px}
+.cmp-stat span{color:var(--txt-mut)}
+.cmp-stat.best{background:var(--accent-glow)}
+.cmp-stat.best b, .cmp-sub b.best{color:var(--accent)}
+.plantilla-item .x.confirm{color:var(--danger);font-weight:700}
+
+/* Química: resalte de compañeros que enlazan y desglose */
+.slot.comparte .slot-card{box-shadow:0 0 0 2px var(--accent),0 0 16px 2px var(--accent-glow);
+  border-radius:8px;transition:box-shadow .12s}
+.q-list{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
+.q-row{display:flex;align-items:center;gap:8px;font-size:12px;padding:4px 8px;border-radius:6px;
+  background:var(--bg-700);border:1px solid var(--stroke)}
+.q-row .q-n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.q-row b{color:var(--txt-mut);font-variant-numeric:tabular-nums}
+.q-row .q-pts{width:26px;text-align:right;color:var(--txt-dim);font-weight:700}
+.q-row.ok{border-color:var(--accent-glow)}
+.q-row.ok .q-pts{color:var(--accent)}
+.q-row.max{border-color:var(--accent)}
+.q-row.max .q-pts{color:var(--accent)}
+
+/* Fijar jugador (armar alrededor de fijos) */
+.slot-card{position:relative}
+.slot-lock{position:absolute;top:-7px;right:-7px;width:21px;height:21px;border-radius:50%;
+  border:1px solid var(--stroke);background:var(--bg-800);font-size:10px;cursor:pointer;
+  opacity:0;transition:opacity .15s;line-height:1;padding:0;z-index:3}
+.slot:hover .slot-lock{opacity:.65}
+.slot-lock.on{opacity:1;background:var(--gold);border-color:var(--gold)}
+.slot.fijado .slot-card{box-shadow:0 0 0 2px var(--gold)}
+
+/* Nota de modo local */
+.chat-note{font-size:11.5px;color:var(--txt-dim);background:var(--bg-800);border:1px dashed var(--stroke);
+  border-radius:8px;padding:7px 9px;line-height:1.45;align-self:flex-start;max-width:92%}
+.chat-note a{color:var(--accent);text-decoration:none}
+.chat-note a:hover{text-decoration:underline}
+
+/* Prompts sugeridos */
+.chat-sugs{display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start;max-width:92%}
+.sug{background:var(--bg-700);border:1px solid var(--stroke);color:var(--txt-mut);
+  border-radius:14px;padding:6px 10px;font-size:12px;cursor:pointer;transition:all .15s}
+.sug:hover{border-color:var(--accent);color:var(--txt)}
+
+/* Turno del asistente en streaming: piezas apiladas */
+.chat-msg.assistant.streaming{background:var(--bg-700);border:1px solid var(--stroke);display:flex;flex-direction:column;gap:6px}
+.run-text{font-size:13px;line-height:1.5}
+.run-text i{color:var(--txt-mut)}
+.streaming .run-text::after{content:"▋";color:var(--accent);animation:blink 1s steps(1) infinite;margin-left:1px}
+
+/* Razonamiento (extended thinking) */
+.run-think{display:flex;gap:6px;font-size:11.5px;color:var(--txt-dim);font-style:italic;
+  background:var(--bg-800);border:1px dashed var(--stroke);border-radius:8px;padding:6px 8px;
+  max-height:80px;overflow-y:auto;line-height:1.4}
+.run-think.done{opacity:.55}
+.run-think .th-ico{font-style:normal}
+
+/* Chip de actividad (una herramienta ejecutándose / terminada) */
+.run-act{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--txt-mut);
+  background:var(--bg-800);border:1px solid var(--stroke);border-radius:8px;padding:6px 9px}
+.run-act.ok{color:var(--txt);border-color:var(--accent-glow)}
+.run-act .act-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.act-ok{color:var(--accent);font-weight:700}
+.spin{width:12px;height:12px;border:2px solid var(--stroke);border-top-color:var(--accent);
+  border-radius:50%;flex:0 0 auto;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{50%{opacity:0}}
+
+/* Resalte de casilla cambiada por la IA */
+.slot.cambiado .slot-card{animation:pulseSlot 1.3s ease-out}
+@keyframes pulseSlot{0%{box-shadow:0 0 0 0 var(--accent)}
+  30%{box-shadow:0 0 0 3px var(--accent),0 0 22px 4px var(--accent-glow)}
+  100%{box-shadow:0 0 0 0 transparent}}
+
+.ia-textarea{width:100%;background:var(--bg-700);color:var(--txt);border:1px solid var(--stroke);
+  border-radius:8px;padding:9px;font-size:13px;font-family:inherit;resize:vertical;outline:none}
+.ia-textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow)}
+.ia-ejemplos{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ia-ej{background:var(--bg-700);border:1px solid var(--stroke);color:var(--txt-mut);
+  border-radius:20px;padding:5px 10px;font-size:11px;cursor:pointer}
+.ia-ej:hover{border-color:var(--accent);color:var(--accent)}
+.ia-exp{font-size:13px;line-height:1.55;color:var(--txt)}
+.sbc-form{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+.sbc-form>label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--txt)}
+.sbc-row{display:flex;gap:8px;align-items:center}
+.sbc-row select{flex:1;min-width:0}
+.sbc-row input[type=number]{width:56px}
+.sbc-resumen{font-size:13px;color:var(--txt-mut);margin:2px 0 6px}
+.sbc-reqs{display:flex;flex-direction:column;gap:5px}
+.sbc-req{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;
+  border-radius:8px;font-size:12.5px;border:1px solid transparent}
+.sbc-req.ok{background:#00e5a012;color:var(--accent);border-color:#00e5a033}
+.sbc-req.no{background:#ff4d5e15;color:var(--danger);border-color:#ff4d5e33}
+.spinner{width:34px;height:34px;border:3px solid var(--bg-600);border-top-color:var(--accent);
+  border-radius:50%;animation:spin .8s linear infinite;margin:6px auto}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:var(--bg-700);
+  border:1px solid var(--accent);color:var(--txt);padding:10px 18px;border-radius:10px;z-index:60;
+  box-shadow:var(--shadow);font-size:13px;transition:.25s}
+.toast.hidden{opacity:0;transform:translateX(-50%) translateY(10px);pointer-events:none}
+.toast.ok{border-color:var(--accent)}
+.toast.warn{border-color:var(--warn)}
+.toast.error{border-color:var(--danger)}
+
+/* ---------- Accesibilidad ---------- */
+/* Foco visible por teclado (anillo de acento) sin molestar al foco por ratón. */
+button:focus-visible,.btn:focus-visible,.hud-btn:focus-visible,.segmented button:focus-visible,
+select:focus-visible,input:focus-visible,.chip:focus-visible,.det-cerrar:focus-visible,
+.chat-x:focus-visible,.ps-drop-btn:focus-visible,.alt:focus-visible{
+  outline:2px solid var(--accent) !important;outline-offset:2px;border-radius:8px}
+/* Respeta a quien prefiere menos movimiento: sin animaciones ni transiciones largas. */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
+    transition-duration:.001ms!important;scroll-behavior:auto!important}
+}
+
+/* Botón de cierre del panel de detalle (solo visible cuando es cajón, en estrecho) */
+.panel-detalle{position:relative}
+.det-cerrar{display:none;position:absolute;top:10px;right:10px;z-index:3;width:30px;height:30px;
+  align-items:center;justify-content:center;border-radius:8px;background:var(--bg-700);
+  border:1px solid var(--stroke);color:var(--txt-mut);font-size:15px;cursor:pointer}
+.det-cerrar:hover{color:var(--txt);border-color:var(--accent)}
+
+/* Responsive: la UI se adapta al achicar la ventana */
+@media(max-width:1300px){
+  .layout{grid-template-columns:280px 1fr 320px}
+}
+@media(max-width:1150px){
+  .layout{grid-template-columns:240px 1fr 300px}
+  .chip img{width:30px;height:41px}
+  .det-top img{width:88px;height:122px}
+}
+/* Estrecho: el panel de estadísticas pasa a cajón deslizante desde la derecha */
+@media(max-width:960px){
+  .layout{grid-template-columns:230px 1fr}
+  .panel-detalle{position:fixed;top:0;right:0;width:370px;max-width:92vw;height:100vh;z-index:45;
+    transform:translateX(105%);transition:transform .25s cubic-bezier(.2,.8,.2,1);box-shadow:-14px 0 44px #000a}
+  .panel-detalle.abierto{transform:translateX(0)}
+  .det-cerrar{display:inline-flex}
+  #detalle .detalle{padding-top:40px}
+  #detalle .detalle-vacio{padding-top:52px}
+}
+/* Muy estrecho: la lista se estrecha al mínimo útil */
+@media(max-width:700px){
+  .layout{grid-template-columns:148px 1fr}
+  .chip .chip-sub{display:none}
+  .chip-precio{display:none}
+  .panel-detalle{width:88vw}
+}
+
+/* ---------------------------------------------------------------------------
+ * Ajustes para Capacitor / iPhone (puerto a app movil, ver NO_HACER.md):
+ * - tamaño táctil mínimo (44x44pt de Apple HIG) en botones interactivos.
+ * - la app no depende de :hover para nada imprescindible (ya usaba clases
+ *   .on/.abierto/aria-pressed para estado, no solo hover); aquí solo se
+ *   agranda el área de toque y se respeta el "safe area" del notch/home bar.
+ * --------------------------------------------------------------------------- */
+:root{ --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
+
+@media (max-width: 480px){
+  .topbar{padding-top:calc(8px + var(--safe-top))}
+  .barra-inferior{padding-bottom:calc(6px + var(--safe-bottom))}
+  .btn,.hud-btn,.chip-star,.chip-place,.slot-lock,.det-cerrar,.chat-x,#chat-send{
+    min-height:44px;min-width:44px;
+  }
+  .btn{padding:10px 14px;font-size:14px}
+  select,.input{min-height:40px;font-size:15px} /* evita zoom automático de iOS en inputs */
+  #chat-text{min-height:40px;font-size:15px}
+  .segmented button{min-height:40px;min-width:40px}
+  /* La cuadrícula de 3 columnas no cabe en un iPhone en vertical: se apila y el
+     campo (lo más importante) queda arriba, con los paneles debajo.
+     OJO: la fila del campo necesita una altura EXPLÍCITA (minmax(.,1fr)), no
+     "auto" — con "auto" el row se encoge a su contenido y, como .campo-wrap
+     depende de la altura del padre para el height:100% de .campo, todo
+     colapsaba a 0px (el 11 se armaba bien pero no se veía: campo invisible). */
+  /* grid-row EXPLÍCITO en vez de fiarse del auto-placement por 'order': con
+     solo "order" de por medio, .panel-detalle (position:fixed, order:0 por
+     defecto) se cuela en la 1ra pista de la grid y desordena qué fila recibe
+     el minmax(300px,1fr) real — por eso el campo se quedaba con ~22px. Fijando
+     grid-row en cada panel, la asignación de pistas ya no depende del orden
+     de colocación automática. */
+  /* La 2da fila NO puede ser "auto": #lista tiene overflow-y:auto y flex:1,
+     asi que su "automatic minimum size" es 0 (spec de flex/grid) y la fila
+     "auto" colapsa a la altura de los filtros nomas -> la lista de jugadores
+     quedaba invisible (0px) en el celular. Se le da una altura explicita en
+     vh para que el grid le reserve espacio real. */
+  /* .layout NO tiene altura propia: es un hijo flex de .app (100dvh) con
+     flex:1 y overflow:hidden, asi que solo recibe lo que le sobra a topbar +
+     barra-inferior (en un iPhone tipico, ~460-500px). Poner minmax(...) con
+     minimos que suman mas que eso no hace crecer al contenedor -- simplemente
+     se recorta. Por eso la 2da fila se fija en vh (relativo al alto real de
+     pantalla) en vez de pedir minimos que casi nunca caben. */
+  .layout{grid-template-columns:1fr!important;grid-template-rows:minmax(200px,1fr) 26vh!important;min-height:0}
+  .panel-lista{order:2;grid-row:2;min-height:0}
+  /* .filtros solo (buscador, posición, género, playstyle, liga, nación,
+     orden, aceleración, filigranas, pie malo, media, precio) mide ~400px de
+     alto -- mas que toda la fila que le tocaba. Se vuelve su propia zona con
+     scroll y una altura tope, para que a #lista siempre le quede espacio
+     real debajo y los jugadores no queden escondidos. */
+  .filtros{max-height:96px;overflow-y:auto;flex:0 0 auto;padding-bottom:6px}
+  #lista{flex:1 1 auto;min-height:90px}
+  .campo-col{order:1;grid-row:1;min-height:0}
+  .panel-detalle{position:fixed!important;grid-row:1/-1} /* ya se comporta como cajón (ver @960px) */
+  .chat{width:94vw;right:3vw;left:3vw}
+  /* El header de la cancha (título + HUD) y el aviso del coach comen espacio
+     vertical que en un iPhone es escaso; se compactan para dejarle más alto
+     real al campo, que es lo importante. */
+  .campo-head{padding:8px 10px 4px;gap:6px}
+  .campo-head h2{font-size:14px}
+  .campo-head p{display:none}
+  .hud{gap:5px}
+  .hud-chip{padding:4px 7px}
+  .hud-chip span{font-size:7.5px}
+  .hud-chip b{font-size:12px}
+  #btn-equipo{padding:6px 9px;font-size:11px}
+  .coach{margin:0 0 5px;padding:6px 9px;font-size:11px}
+  .coach-txt{font-size:11px}
+  .coach-fix{padding:5px 8px;font-size:10.5px}
+}
+
+/* Silueta de placeholder (el seed offline no trae imagen_url; ver NO_HACER.md) */
+img[src^="data:image/svg"]{background:var(--bg-700);object-fit:cover}
+
+/* Barra inferior en pantallas angostas (celular): evita que la fila fija de
+   .barra-inferior (gap:24px, padding:0 22px, sin wrap) empuje el ancho total
+   de la pagina mas alla del viewport (causaba scroll horizontal / zoom raro
+   en Android e iPhone). Se apila en 2 filas y se reducen gaps/paddings. */
+@media (max-width: 480px){
+  .barra-inferior{flex-wrap:wrap;gap:6px 10px;padding:6px 10px;row-gap:4px}
+  .quimica-barra{flex:1 1 100%;max-width:100%;order:1;gap:8px}
+  .fuente{margin-left:0;padding-right:0;order:3;flex:1 1 auto;font-size:9px;
+    overflow:hidden;text-overflow:ellipsis}
+  .estado{order:4;max-width:100%;flex:1 1 auto}
+  .totales{order:2;flex:1 1 100%;gap:12px;justify-content:space-between}
+  .tot{text-align:left}
+}
+
+/* ===========================================================================
+ * MÓVIL v3 — una vista a la vez + navegación inferior
+ * Objetivo: dejar de apilar topbar+cancha+lista+barra (la topbar comía el 39%
+ * del alto). Ahora la topbar es compacta, los controles viven en una hoja de
+ * "Ajustes", y una barra inferior alterna entre Cancha (pitch a pantalla) y
+ * Jugadores (lista a pantalla). Todo acotado a <=560px: el escritorio no cambia.
+ * =========================================================================== */
+
+/* La nav inferior solo existe en móvil (en escritorio queda oculta). */
+.m-nav{ display:none; }
+
+@media (max-width: 560px){
+  /* Grid del app: topbar / contenido / nav. Se oculta la barra inferior pesada. */
+  #app{ grid-template-rows: auto 1fr auto !important; }
+  .barra-inferior{ display:none !important; }
+
+  /* --- Topbar compacta: solo la marca; el resto va a la hoja de Ajustes --- */
+  .topbar{ min-height:0; padding:9px 14px; gap:8px; position:relative; z-index:50;
+           flex-wrap:nowrap; align-items:center; }
+  .brand{ font-size:15px; letter-spacing:.10em; white-space:nowrap; }
+  .topbar-controls{ display:none; }
+
+  /* Hoja de Ajustes (se abre con ⚙️): todos los controles, en columna. */
+  #app.m-cfg .topbar-controls{
+    display:flex; flex-direction:column; align-items:stretch; gap:12px;
+    position:absolute; top:100%; left:0; right:0;
+    background:var(--bg-800); border-bottom:1px solid var(--stroke);
+    padding:14px 14px calc(16px + var(--safe-bottom));
+    max-height:80vh; overflow-y:auto; z-index:60; box-shadow:0 22px 46px #000b;
+  }
+  #app.m-cfg .topbar-controls .field{ width:100%; }
+  #app.m-cfg .topbar-controls select,
+  #app.m-cfg .topbar-controls .btn,
+  #app.m-cfg .topbar-controls .segmented,
+  #app.m-cfg .topbar-controls .mas-wrap,
+  #app.m-cfg .topbar-controls .mas-wrap .btn{ width:100%; min-width:0; }
+  #app.m-cfg .segmented button{ flex:1; }
+  #app.m-cfg .check{ align-self:flex-start; padding-bottom:0; }
+  #app.m-cfg .mas-menu{ position:static; box-shadow:none; border:0; padding:0;
+                        background:transparent; min-width:0; }
+
+  /* --- Contenido: una sola columna, una vista a la vez --- */
+  .layout{ display:block !important; grid-template:none !important;
+           position:relative; overflow:hidden; }
+  .layout > .panel-lista, .layout > .campo-col{ height:100%; width:100%; }
+  #app.m-vista-cancha .panel-lista{ display:none !important; }
+  #app.m-vista-lista  .campo-col{ display:none !important; }
+
+  /* Cancha: cabecera compacta para dejarle el máximo alto al pitch. */
+  .campo-col{ display:flex; flex-direction:column; }
+  .campo-head{ padding:10px 12px 4px; gap:6px; }
+  .campo-head h2{ font-size:15px; }
+  .campo-head p{ display:none; }
+  .hud{ gap:5px; }
+  .campo-wrap{ padding:4px 8px 10px; }
+
+  /* Lista: filtros con scroll propio y tope de alto, para que #lista respire. */
+  .panel-lista{ min-height:0; }
+  .panel-head{ padding:11px 14px 7px; }
+  .filtros{ max-height:34vh; overflow-y:auto; }
+  #lista{ flex:1 1 auto; min-height:0; }
+
+  /* --- Barra de navegación inferior (fila del grid) --- */
+  .m-nav{
+    display:flex; align-items:stretch; justify-content:space-around; gap:6px;
+    padding:6px 10px calc(6px + var(--safe-bottom));
+    background:linear-gradient(0deg,var(--bg-900),var(--bg-800));
+    border-top:1px solid var(--stroke); z-index:55;
+  }
+  .m-nav button{
+    flex:1; display:flex; flex-direction:column; align-items:center; gap:2px;
+    background:transparent; border:0; color:var(--txt-mut);
+    font-size:17px; font-weight:600; padding:5px 2px; min-height:50px;
+    border-radius:12px; cursor:pointer;
+  }
+  .m-nav button span{ font-size:10px; letter-spacing:.02em; font-weight:600; }
+  .m-nav button.on{ color:var(--accent); }
+  .m-nav button.m-fab{
+    background:linear-gradient(180deg,#00f0a8,#00c489); color:#04120c;
+    margin-top:-16px; max-width:80px; box-shadow:0 6px 18px var(--accent-glow);
+  }
+  .m-nav button.m-fab span{ color:#04120c; }
+}
+
+@media (max-width: 560px){
+  /* La ficha (cajón) ocupa toda la pantalla: sin recortes, más legible. */
+  .panel-detalle{ width:100% !important; max-width:100% !important; }
+  .det-cerrar{ top:12px; right:12px; width:36px; height:36px; }
+  /* Deja aire abajo para que el contenido no quede tapado por la nav inferior. */
+  #detalle .detalle{ padding-bottom:76px; }
+}
