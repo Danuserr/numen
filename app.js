@@ -1115,6 +1115,17 @@ async function toggleChat() {
     $("#chat-text").focus();
   }
 }
+// El DT puede abrir pantallas de la app (chollos, DCP, 3D, exportar, mi club…)
+// disparando el botón correspondiente, que ya tiene su handler cableado.
+function ejecutarAccionUI(accion) {
+  const mapa = {
+    chollos: "btn-chollos", dcp: "btn-dcp", sbc: "btn-sbc", optpos: "btn-optpos",
+    sugform: "btn-sugform", "3d": "btn-3d", export: "btn-export", club: "btn-club",
+    evolucion: "btn-evolucion", equipo: "btn-equipo", undo: "btn-undo", redo: "btn-redo",
+  };
+  const b = document.getElementById(mapa[accion] || "");
+  if (b) b.click();
+}
 async function enviarChat() {
   const t = $("#chat-text").value.trim();
   if (!t) return;
@@ -1134,6 +1145,7 @@ async function enviarChat() {
     if (ev.formacion) { state.formacion = ev.formacion; $("#sel-formacion").value = ev.formacion; }
     aplicarEval(ev);
     pensando.innerHTML = mdLite(ev.ia_respuesta || "(hecho)");
+    if (ev.ui) ejecutarAccionUI(ev.ui);
   } catch (e) { pensando.innerHTML = "⚠️ " + _esc(e.message || String(e)); }
   finally { $("#chat-send").disabled = false; $("#chat-text").disabled = false; $("#chat-text").focus(); scrollChat(); }
 }

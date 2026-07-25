@@ -1097,8 +1097,9 @@ export async function chat_local(params = {}) {
   }
   const ev = await evaluar({ formacion: ctx.formacion, asignacion: ctx.asignacion });
   ev.formacion = ctx.formacion;
-  ev.ia_respuesta = _redactarLocal(plan, ev, salidas);
+  ev.ia_respuesta = plan.ui ? (plan.texto || "Hecho ✅") : _redactarLocal(plan, ev, salidas);
   ev.local = true;
+  if (plan.ui) ev.ui = plan.ui;   // app.js dispara la acción (abrir chollos/DCP/…)
   return ev;
 }
 

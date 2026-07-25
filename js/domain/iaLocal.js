@@ -412,6 +412,23 @@ const AYUDA = "¡Hola! 😊 Soy tu DT. Dime lo que quieras y te armo el equipo. 
  * Traduce una frase a un plan de herramientas. Devuelve
  * { tipo, tools: [[nombre, input], ...], texto?, ctx? }.
  */
+// Acciones de la app que el DT puede disparar por su nombre (abren una pantalla
+// o botón). app.js las ejecuta al ver `plan.ui`. El texto (`t`) llega normalizado
+// (minúsculas, sin tildes), así que los patrones van sin acentos.
+const _ACCIONES_UI = [
+  { ui: "chollos", re: /\bchollos?\b|\bgangas?\b|barat[oa]s?\s+del\s+mercado|mejor\s+media\s+por\s+(poco|menos)/, txt: "💎 Te muestro los mejores chollos del mercado." },
+  { ui: "dcp", re: /\b(dcp|desafios?|challenges?)\b|sbc\s+(del\s+juego|activos?)/, txt: "🗂️ Abro el Ayudante de DCP (desafíos activos y cuánto ahorras con tus cartas)." },
+  { ui: "optpos", re: /optimiza\w*\s+(las\s+)?posicion|reordena\w*\s+(el|mi|las|tu)|quimica\s+sin\s+cambiar/, txt: "🔀 Reordeno tu once para máxima química, sin cambiar jugadores." },
+  { ui: "sugform", re: /suger\w*\s+(de\s+)?formaci|mejor\s+formaci|que\s+formacion|mejor\s+esquema/, txt: "🎯 Pruebo todas las formaciones y te recomiendo la mejor." },
+  { ui: "3d", re: /\b3d\b|tres\s+dimensiones|vista\s+de\s+estadio|cartas?\s+de\s+pie/, txt: "🎥 Cambio a la vista 3D." },
+  { ui: "export", re: /export\w*|(guarda\w*|descarga\w*|comparte|compartir)\s+(como\s+)?(imagen|png|foto)|imagen\s+del\s+equipo/, txt: "🖼️ Exporto tu equipo como imagen (PNG)." },
+  { ui: "club", re: /mis\s+cartas|mi\s+inventario|(abre|abrir|ver|muestra\w*|mostrar)\s+mi\s+club|^mi\s+club$/, txt: "🏛️ Abro Mi club (tus cartas y su valor)." },
+  { ui: "evolucion", re: /evolucion|valor\s+(del|de\s+mi)\s+equipo|como\s+(sube|cambia)\s+el\s+valor/, txt: "📈 Te muestro la evolución del valor de tu equipo." },
+  { ui: "equipo", re: /estadisticas?\s+del\s+equipo|panel\s+del\s+equipo|medias?\s+por\s+linea/, txt: "📊 Abro las estadísticas del equipo." },
+  { ui: "undo", re: /\b(deshacer|deshaz|undo)\b/, txt: "↶ Deshago el último cambio." },
+  { ui: "redo", re: /\b(rehacer|rehaz|redo)\b/, txt: "↷ Rehago el cambio." },
+];
+
 export function interpretar(texto, ligas, naciones, formaciones, clubes = null, esJugador = null) {
   const t = _norm(texto);
   if (!t) return { tipo: "ayuda", tools: [], texto: AYUDA };
@@ -423,6 +440,14 @@ export function interpretar(texto, ligas, naciones, formaciones, clubes = null, 
   // -- saludo / ayuda --
   if (/^(hola|buenas|hey|holi|que tal|ayuda|help|\?+|que puedes hacer\??|que sabes hacer\??)$/.test(t)) {
     return { tipo: "ayuda", tools: [], texto: AYUDA };
+  }
+
+  // -- acciones de la app (abrir chollos/DCP/3D/export/mi club/...) desde el chat.
+  // Solo si NO es una petición clara de "armar" (para no pisar "arma con mi club"). --
+  if (!/\b(arma|armar|monta|montar|crea|crear|hazme|forma|construye)\b/.test(t)) {
+    for (const a of _ACCIONES_UI) {
+      if (a.re.test(t)) return { tipo: "ui", tools: [], ui: a.ui, texto: a.txt };
+    }
   }
 
   // -- comparar --
