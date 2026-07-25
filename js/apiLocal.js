@@ -1045,7 +1045,48 @@ export async function chat_local(params = {}) {
   const ligas = [...new Set(state.jugadores.map((j) => j.liga).filter(Boolean))].sort();
   const naciones = [...new Set(state.jugadores.map((j) => j.nacion).filter(Boolean))].sort();
   const clubes = [...new Set(state.jugadores.map((j) => j.club).filter(Boolean))].sort();
-  const plan = iaLocal.interpretar(mensaje || "", ligas, naciones, Object.keys(config.FORMACIONES), clubes, _esNombreJugador);
+  let plan = iaLocal.interpretar(mensaje || "", ligas, naciones, Object.keys(config.FORMACIONES), clubes, _esNombreJugador);
+
+  // --- Memoria de conversación ---
+  // Un ajuste suelto ("ahora con química", "más barato", "en 4-3-3") no se
+  // reconoce como "armar" por sí solo. Si hay un equipo recordado, se
+  // reinterpreta como un re-armado y se heredan los parámetros anteriores.
+  {
+    const msg = (mensaje || "").toLowerCase();
+    const nPal = msg.trim().split(/\s+/).filter(Boolean).length;
+    const ajuste = /\b(ahora|hazlo|pero|mejor|igual|tambien|también|otra vez|de nuevo|mas|más|barato|caro|economico|económico|quimica|química|media|equilibrado|presupuesto)\b/.test(msg)
+      || /^y\b/.test(msg.trim());
+    if (state.chatMem && ajuste && (plan.tipo === "ayuda" || plan.tipo === "desconocido")) {
+      plan = iaLocal.interpretar("arma " + (mensaje || ""), ligas, naciones, Object.keys(config.FORMACIONES), clubes, _esNombreJugador);
+    }
+    if ((plan.tipo === "armar" || plan.tipo === "sbc") && plan.ctx) {
+      const seguimiento = ajuste || nPal <= 3;
+      if (state.chatMem && seguimiento) {
+      const nuevaId = plan.ctx.liga || plan.ctx.nacion || plan.ctx.club;
+      const campos = nuevaId
+        ? ["presupuesto", "objetivo", "genero", "formacion", "min_media"]
+        : ["liga", "nacion", "club", "presupuesto", "objetivo", "genero", "formacion", "min_media"];
+      for (const k of campos) {
+        if (plan.ctx[k] == null && state.chatMem[k] != null) plan.ctx[k] = state.chatMem[k];
+      }
+      const tArmar = (plan.tools || []).find((x) => x[0] === "armar");
+      if (tArmar) {
+        for (const k of ["liga", "nacion", "club", "presupuesto"]) {
+          if (tArmar[1][k] == null && plan.ctx[k] != null) tArmar[1][k] = plan.ctx[k];
+        }
+        if (tArmar[1].objetivo == null && plan.ctx.objetivo) tArmar[1].objetivo = plan.ctx.objetivo;
+      }
+      if (plan.ctx.formacion && !(plan.tools || []).some((x) => x[0] === "cambiar_formacion")) {
+        (plan.tools = plan.tools || []).unshift(["cambiar_formacion", { formacion: plan.ctx.formacion }]);
+      }
+      if (plan.ctx.genero && !(plan.tools || []).some((x) => x[0] === "configurar_pool")) {
+        (plan.tools = plan.tools || []).unshift(["configurar_pool", { genero: plan.ctx.genero }]);
+      }
+    }
+      state.chatMem = { ...plan.ctx };
+    }
+  }
+
   const salidas = [];
   for (const [nombreTool, inp] of plan.tools || []) {
     try {
