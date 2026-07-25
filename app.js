@@ -123,6 +123,14 @@ async function init() {
     }
   } catch { /* sin cookies: sin onboarding automático */ }
   autoActualizar();   // no-op sin backend de red (ver NO_HACER.md)
+
+  // Accesos directos de la PWA (manifest → shortcuts): ?accion=sbc / ?accion=chollos.
+  // 'armar' no necesita nada: init() ya arma el once óptimo al cargar.
+  try {
+    const accion = new URLSearchParams(location.search).get("accion");
+    if (accion === "sbc") abrirSBC();
+    else if (accion === "chollos") abrirChollos();
+  } catch { /* sin URLSearchParams: ignorar */ }
 }
 
 // ---------- lista de jugadores ----------
@@ -925,7 +933,7 @@ function addChatMsg(role, texto) {
   return m;
 }
 function seedChat() {
-  addChatMsg("assistant", "¡Hola! Soy tu **DT** (modo local, sin IA remota — ver NO_HACER.md). Pídeme el equipo que quieras y te lo armo: por liga, nación, formación, género, presupuesto o química.");
+  addChatMsg("assistant", "¡Hola! 👋 Soy tu **DT**. Pídeme lo que quieras y te armo el equipo: por liga, nación, club, formación, presupuesto o química. También puedo poner o quitar jugadores por su nombre («pon a Mbappé de delantero»), comparar dos cracks o cambiar de táctica. ⚽");
   const wrap = el(`<div class="chat-sugs"></div>`);
   SUGERENCIAS.forEach(s => {
     const b = el(`<button class="sug"></button>`); b.textContent = s;
@@ -1470,3 +1478,54 @@ function wireEventos() {
 }
 
 window.addEventListener("DOMContentLoaded", () => init().catch(e => { document.body.innerHTML = `<pre style="color:#f66;padding:20px">${e.stack || e}</pre>`; }));
+
+// ==========================================================================
+//  PWA — service worker (offline + instalable) y botón "📲 Instalar app".
+//  Todo aislado y con guardas: si el navegador no soporta algo, la web sigue
+//  funcionando igual (nada de esto es obligatorio para usar la app).
+// ==========================================================================
+
+// 1) Registrar el service worker. Se hace tras 'load' para no competir con el
+//    primer render ni con la carga del seed (14 MB). Ruta RELATIVA: en GitHub
+//    Pages la app vive bajo /the-squad/, así que el scope queda acotado ahí.
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch((e) => {
+      console.warn("No se pudo registrar el service worker:", e);
+    });
+  });
+}
+
+// 2) Botón "Instalar app": capturamos beforeinstallprompt (guardándolo y
+//    cancelando el mini-infobar de Chrome) y mostramos nuestro botón; al
+//    pulsarlo, disparamos el prompt nativo. Se oculta al instalar o si ya
+//    está instalada (display-mode: standalone / iOS standalone).
+(() => {
+  let deferido = null; // el evento guardado, para dispararlo desde el botón
+  const boton = document.getElementById("btn-instalar");
+
+  const yaInstalada = () =>
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true; // Safari iOS
+
+  if (boton && !yaInstalada()) {
+    boton.addEventListener("click", async () => {
+      if (!deferido) return;
+      deferido.prompt();
+      try { await deferido.userChoice; } catch { /* cerró el diálogo */ }
+      deferido = null;       // el prompt nativo solo se puede usar una vez
+      boton.hidden = true;
+    });
+  }
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferido = e;
+    if (boton && !yaInstalada()) boton.hidden = false;
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferido = null;
+    if (boton) boton.hidden = true;
+  });
+})();

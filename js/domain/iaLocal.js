@@ -1,14 +1,15 @@
 /**
  * DT local: interpreta peticiones en lenguaje natural SIN llamar a ninguna API.
- * Puerto PARCIAL/simplificado de ui_web/ia_local.py (ver NO_HACER.md).
+ * Puerto COMPLETO de ui_web/ia_local.py.
  *
- * Cubre los intents mas comunes: armar equipos (por liga/nacion/formacion/
- * genero/presupuesto/objetivo), peticiones estilo SBC (min media/quimica),
- * cambiar formacion y "sugerir mejoras". Los diccionarios de alias de club,
- * liga y nacion se conservan integros (son datos, no logica) pero los intents
- * de edicion fina (poner/quitar/comparar/justificar/subir_media palabra por
- * palabra) se simplificaron: caen al intent "armar" mas cercano o a un
- * mensaje de ayuda, en vez de reproducir las ~15 ramas de regex del original.
+ * Cubre los intents comunes: armar equipos (por liga/nacion/club/formacion/
+ * genero/presupuesto/objetivo, y "alrededor de"/"excluye a"), peticiones estilo
+ * SBC (min media/quimica), cambiar formacion, y toda la EDICION FINA: comparar
+ * jugadores por nombre, poner/quitar un jugador, subir la media al menor coste,
+ * justificar una casilla, buscar jugadores y sustituir por el mejor.
+ *
+ * Devuelve un "plan": { tipo, tools: [[nombre, input], ...], texto?, ctx? } que
+ * la capa apiLocal ejecuta con el mismo motor de dominio.
  */
 "use strict";
 
@@ -18,6 +19,7 @@ export function _norm(s) {
   return s.replace(/\s+/g, " ").trim();
 }
 
+// Gentilicio/nombre en espanol -> nombre de nacion del catalogo (en ingles).
 export const ALIAS_NACION = {
   espana: "Spain", espanol: "Spain", espanoles: "Spain", spain: "Spain",
   argentina: "Argentina", argentino: "Argentina", argentinos: "Argentina",
@@ -32,7 +34,7 @@ export const ALIAS_NACION = {
   belgica: "Belgium", belgas: "Belgium",
   uruguay: "Uruguay", uruguayos: "Uruguay", colombia: "Colombia",
   chile: "Chile", chilenos: "Chile", japon: "Japan", corea: "Korea Republic",
-  "estados unidos": "United States", eeuu: "United States",
+  "estados unidos": "United States", eeuu: "United States", // "usa" NO: es el verbo espanol
   marruecos: "Morocco", senegal: "Senegal", nigeria: "Nigeria", egipto: "Egypt",
   croacia: "Croatia", suiza: "Switzerland", suecia: "Sweden", noruega: "Norway",
   dinamarca: "Denmark", polonia: "Poland", turquia: "Türkiye",
@@ -42,8 +44,25 @@ export const ALIAS_NACION = {
   "costa de marfil": "Ivory Coast", australia: "Australia", canada: "Canada",
   grecia: "Greece", hungria: "Hungary", "arabia saudi": "Saudi Arabia",
   arabia: "Saudi Arabia", rusia: "Russia",
+  chequia: "Czech Republic", "republica checa": "Czech Republic", checa: "Czech Republic",
+  turkiye: "Türkiye", "corea del sur": "Korea Republic",
+  // Nombres en espanol que difieren del ingles del dataset (los que coinciden ya
+  // los pilla el fallback por nombre real, p. ej. Venezuela, Jamaica, Bolivia...).
+  argelia: "Algeria", azerbaiyan: "Azerbaijan", bosnia: "Bosnia Herzegovina",
+  "cabo verde": "Cape Verde Islands", china: "China PR", chipre: "Cyprus",
+  "republica dominicana": "Dominican Republic", "guinea ecuatorial": "Equatorial Guinea",
+  macedonia: "FYR Macedonia", finlandia: "Finland", islandia: "Iceland",
+  irak: "Iraq", jordania: "Jordan", kenia: "Kenya", libia: "Libya",
+  lituania: "Lithuania", luxemburgo: "Luxemburg", "nueva zelanda": "New Zealand",
+  "irlanda del norte": "Northern Ireland", filipinas: "Philippines", rumania: "Romania",
+  "sierra leona": "Sierra Leone", eslovaquia: "Slovakia", eslovenia: "Slovenia",
+  sudafrica: "South Africa", surinam: "Suriname", siria: "Syria",
+  "trinidad y tobago": "Trinidad & Tobago", trinidad: "Trinidad & Tobago",
+  tunez: "Tunisia", "republica centroafricana": "CAR", centroafricana: "CAR",
+  "rd congo": "DR Congo", "republica democratica del congo": "DR Congo",
 };
 
+// Termino del usuario -> subcadena (normalizada) a buscar en el nombre real de la liga.
 export const ALIAS_LIGA = {
   laliga: "laliga", "la liga": "laliga", "liga espanola": "laliga",
   premier: "premier league", epl: "premier league", "liga inglesa": "premier league",
@@ -62,6 +81,7 @@ export const ALIAS_LIGA = {
   icons: "icons", iconos: "icons",
 };
 
+// Alias de CLUB (normalizado) -> subcadena a buscar en el nombre real del club.
 export const ALIAS_CLUB = {
   barcelona: "barcelona", barca: "barcelona", barsa: "barcelona", cule: "barcelona",
   "real madrid": "real madrid", madrid: "real madrid", merengues: "real madrid",
@@ -80,15 +100,84 @@ export const ALIAS_CLUB = {
   porto: "porto", benfica: "benfica", sporting: "sporting", ajax: "ajax",
 };
 
+// Palabra de posicion -> etiqueta de casilla REAL (config.FORMACIONES:
+// POR, DFC, DFD, DFI, MCD, MC, MCO, MD, MI, ED, EI, DC).
+const POS_A_ETIQUETA = {
+  portero: "POR", arquero: "POR", guardameta: "POR",
+  central: "DFC", "defensa central": "DFC", zaguero: "DFC", defensa: "DFC",
+  "lateral derecho": "DFD", "lateral izquierdo": "DFI", lateral: "DFD",
+  "carrilero derecho": "DFD", "carrilero izquierdo": "DFI",
+  contencion: "MCD", pivote: "MCD", "mediocentro defensivo": "MCD",
+  mediocentro: "MC", medio: "MC", centrocampista: "MC", volante: "MC",
+  mediapunta: "MCO", enganche: "MCO", diez: "MCO",
+  "banda derecha": "MD", "banda izquierda": "MI",
+  "interior derecho": "MD", "interior izquierdo": "MI",
+  "extremo derecho": "ED", "extremo izquierdo": "EI",
+  delantero: "DC", "delantero centro": "DC", nueve: "DC", goleador: "DC",
+  punta: "DC",
+};
+
 const _FORMS_TXT = { diamante: "4-1-2-1-2", arbol: "4-3-2-1", rombo: "4-1-2-1-2" };
+
+// Palabra del usuario -> posicion de JUGADOR (para 'busca ...'), no etiqueta de casilla.
+const POS_BUSCAR = [
+  ["porter|arquero|guardameta", "GK"],
+  ["central|zaguero|defensa", "CB"],
+  ["lateral", "RB"],
+  ["contencion|pivote|mediocentro defensivo", "CDM"],
+  ["mediapunta|enganche", "CAM"],
+  ["extremo|banda|wing", "RW"],
+  ["delanter|goleador|punta|nueve|killer", "ST"],
+  ["medio|mediocampista|centrocampista|volante", "CM"],
+];
+
+function _posBuscar(t) {
+  for (const [patron, pos] of POS_BUSCAR) {
+    if (new RegExp(`\\b(?:${patron})`).test(t)) return pos;
+  }
+  return null;
+}
 
 const _PAL_ARMAR = ["arma", "armar", "hazme", "monta", "crea", "creame", "dame",
   "quiero", "kiero", "kero", "necesito", "construye", "genera", "ponme un",
   "equipo", "equipoo", "ekipo", "alineacion", "plantel", "once", "onse",
   "onze", "11", "team", "escuadra", "sorprendeme", "sorprende"];
 
+// -- distancia de Levenshtein (para tolerar typos en ligas/naciones/clubes) ----
+function _lev(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = new Array(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    let cur = [i];
+    for (let j = 1; j <= n; j++) {
+      cur[j] = a[i - 1] === b[j - 1]
+        ? prev[j - 1]
+        : 1 + Math.min(prev[j], cur[j - 1], prev[j - 1]);
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+
+// ¿Algun token del mensaje se parece (typo, hasta `maxDist` ediciones) al termino?
+function _tokenCerca(tokens, termino, maxDist = 1) {
+  if (termino.length < 5) return false;
+  for (const w of tokens) {
+    if (w.length < 4) continue;
+    if (Math.abs(w.length - termino.length) > maxDist) continue;
+    if (_lev(w, termino) <= maxDist) return true;
+  }
+  return false;
+}
+
+const _reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 function _buscarLiga(t, ligas) {
   if (/liga mx|liga mexicana/.test(t)) return null;
+  // Alias mas ESPECIFICO (el termino mas largo) gana.
   let mejor = null;
   for (const [termino, sub] of Object.entries(ALIAS_LIGA)) {
     if (t.includes(termino) && (!mejor || termino.length > mejor[0].length)) mejor = [termino, sub];
@@ -101,33 +190,54 @@ function _buscarLiga(t, ligas) {
     const nl = _norm(l);
     if (nl.length >= 5 && t.includes(nl)) return l;
   }
+  // Tolerancia a typos: un alias suelto ('bundeslига'->'bundesliga', 'premer').
+  const tokens = t.split(" ");
+  let mejorF = null;
+  for (const [termino, sub] of Object.entries(ALIAS_LIGA)) {
+    if (termino.includes(" ")) continue;
+    if (_tokenCerca(tokens, termino) && (!mejorF || termino.length > mejorF[0].length)) mejorF = [termino, sub];
+  }
+  if (mejorF) {
+    const cand = ligas.filter((l) => _norm(l).includes(mejorF[1]));
+    if (cand.length) return cand.reduce((a, b) => (b.length < a.length ? b : a));
+  }
   return null;
 }
 
 function _buscarNacion(t, naciones) {
   const setn = new Set(naciones);
+  // El alias mas largo gana: 'irlanda del norte' debe ganar a 'irlanda'.
   let mejor = null;
   for (const [termino, nombre] of Object.entries(ALIAS_NACION)) {
-    if (setn.has(nombre) && new RegExp(`\\b${termino}\\b`).test(t) && (!mejor || termino.length > mejor[0].length)) {
+    if (setn.has(nombre) && new RegExp(`\\b${_reEsc(termino)}\\b`).test(t) && (!mejor || termino.length > mejor[0].length)) {
       mejor = [termino, nombre];
     }
   }
   if (mejor) return mejor[1];
+  // Nombre real del dataset como palabra; el mas largo gana.
   let mejorN = null;
   for (const n of naciones) {
     const nn = _norm(n);
-    if (nn.length >= 4 && new RegExp(`\\b${nn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(t)) {
+    if (nn.length >= 4 && new RegExp(`\\b${_reEsc(nn)}\\b`).test(t)) {
       if (!mejorN || nn.length > _norm(mejorN).length) mejorN = n;
     }
   }
-  return mejorN;
+  if (mejorN) return mejorN;
+  // Tolerancia a typos sobre los alias de una sola palabra ('espanaa', 'arentina').
+  const tokens = t.split(" ");
+  let mejorF = null;
+  for (const [termino, nombre] of Object.entries(ALIAS_NACION)) {
+    if (termino.includes(" ") || !setn.has(nombre)) continue;
+    if (_tokenCerca(tokens, termino) && (!mejorF || termino.length > mejorF[0].length)) mejorF = [termino, nombre];
+  }
+  return mejorF ? mejorF[1] : null;
 }
 
 function _buscarClub(t, clubes) {
   if (!clubes || !clubes.length) return null;
   let mejor = null;
   for (const [termino, sub] of Object.entries(ALIAS_CLUB)) {
-    if (new RegExp(`\\b${termino}\\b`).test(t) && (!mejor || termino.length > mejor[0].length)) mejor = [termino, sub];
+    if (new RegExp(`\\b${_reEsc(termino)}\\b`).test(t) && (!mejor || termino.length > mejor[0].length)) mejor = [termino, sub];
   }
   if (mejor) {
     const cand = clubes.filter((c) => _norm(c).includes(mejor[1]));
@@ -135,7 +245,18 @@ function _buscarClub(t, clubes) {
   }
   for (const c of clubes) {
     const nc = _norm(c);
-    if (nc.length >= 5 && new RegExp(`\\b${nc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(t)) return c;
+    if (nc.length >= 5 && new RegExp(`\\b${_reEsc(nc)}\\b`).test(t)) return c;
+  }
+  // Tolerancia a typos sobre los alias de una sola palabra ('barcelna', 'liverpol').
+  const tokens = t.split(" ");
+  let mejorF = null;
+  for (const [termino, sub] of Object.entries(ALIAS_CLUB)) {
+    if (termino.includes(" ")) continue;
+    if (_tokenCerca(tokens, termino) && (!mejorF || termino.length > mejorF[0].length)) mejorF = [termino, sub];
+  }
+  if (mejorF) {
+    const cand = clubes.filter((c) => _norm(c).includes(mejorF[1]));
+    if (cand.length) return cand.reduce((a, b) => (b.length < a.length ? b : a));
   }
   return null;
 }
@@ -150,6 +271,11 @@ function _buscarFormacion(t, formaciones) {
   if (m2) {
     const f = m2.slice(1).filter(Boolean).join("-");
     if (formaciones.includes(f)) return f;
+  }
+  // Tolerancia a typos en los nombres de formacion ('diamnte', 'arbl').
+  const tokens = t.split(" ");
+  for (const [pal, f] of Object.entries(_FORMS_TXT)) {
+    if (formaciones.includes(f) && _tokenCerca(tokens, pal)) return f;
   }
   return null;
 }
@@ -234,7 +360,7 @@ function _buscarMinQuimica(t) {
   const m = t.match(/quimica (?:de |minim[ao] )?(\d{1,2})\b/);
   if (m) {
     const v = parseInt(m[1], 10);
-    if (v >= 1 && v < 33) return v;
+    if (v >= 1 && v < 33) return v; // 33 se trata como objetivo 'quimica'
   }
   return null;
 }
@@ -248,67 +374,196 @@ function _cuantos(t) {
   return null;
 }
 
-const AYUDA = "Soy tu DT. Dime lo que quieras y te armo el equipo. Por ejemplo:\n"
+// Prioriza etiquetas de dos palabras ('lateral derecho') sobre una ('lateral').
+function _etiquetaPosicion(t) {
+  const frases = Object.keys(POS_A_ETIQUETA).sort((a, b) => b.length - a.length);
+  for (const frase of frases) {
+    if (new RegExp(`\\b${_reEsc(frase)}\\b`).test(t)) return POS_A_ETIQUETA[frase];
+  }
+  // 'mi' y 'por' se omiten a proposito (colisionan con el posesivo 'mi' y la
+  // preposicion 'por'); portero se pide por frase, bandas por 'banda X'.
+  const m = t.match(/\b(dfc|dfd|dfi|mcd|mco|mc|md|ed|ei|dc)\b/);
+  return m ? m[1].toUpperCase() : null;
+}
+
+// Palabras de PETICION que cortan un nombre. NO incluye particulas (de, el, la...)
+// porque pueden formar parte del nombre ('De Bruyne', 'El Shaarawy').
+const _STOP_NOMBRE = /\b(quimica|maxima|media|barato|economico|economica|presupuesto|liga|nacion|formacion|femenino|masculino|mixto|equipo|11|once|alineacion|limite|bajo|menos)\b/;
+
+function _nombres(s) {
+  const out = [];
+  for (let p of s.trim().split(/\s*(?:,| y | e | con )\s*/)) {
+    p = _STOP_NOMBRE[Symbol.split] ? p.split(_STOP_NOMBRE)[0] : p;
+    p = p.replace(/^[\s.,;]+|[\s.,;]+$/g, "");
+    if (p.length >= 3 && !/^\d+$/.test(p)) out.push(p);
+  }
+  return out.slice(0, 5);
+}
+
+const AYUDA = "¡Hola! 😊 Soy tu DT. Dime lo que quieras y te armo el equipo. Por ejemplo:\n"
   + "• «arma un 11 de LaLiga con máxima química»\n"
   + "• «equipo barato de Argentina bajo 500k»\n"
   + "• «un 4-3-3 femenino de máxima media»\n"
-  + "• «media 90 con 4 de la Premier»\n"
-  + "(Versión local simplificada: no incluye poner/quitar/comparar jugador por "
-  + "nombre ni justificar casillas — ver NO_HACER.md)";
+  + "• «pon a Mbappé de delantero» · «quita al portero»\n"
+  + "• «compara a Messi y Haaland» · «arma un equipo con Yamal»\n"
+  + "• «media 90 con 4 de la Premier» · «cambia a 4-4-2»";
 
 /**
  * Traduce una frase a un plan de herramientas. Devuelve
  * { tipo, tools: [[nombre, input], ...], texto?, ctx? }.
  */
-export function interpretar(texto, ligas, naciones, formaciones, clubes = null) {
+export function interpretar(texto, ligas, naciones, formaciones, clubes = null, esJugador = null) {
   const t = _norm(texto);
   if (!t) return { tipo: "ayuda", tools: [], texto: AYUDA };
 
+  // -- cortesias (frase corta con agradecimiento) --
   if (t.split(" ").length <= 3 && /\b(gracias|thanks|thank you|perfecto|genial|excelente|buenisimo|crack|va|dale)\b/.test(t)) {
-    return { tipo: "ayuda", tools: [], texto: "¡De nada! ¿Quieres que ajuste algo más del equipo?" };
+    return { tipo: "ayuda", tools: [], texto: "¡De nada! 🤗 ¿Quieres que ajuste algo más del equipo?" };
   }
+  // -- saludo / ayuda --
   if (/^(hola|buenas|hey|holi|que tal|ayuda|help|\?+|que puedes hacer\??|que sabes hacer\??)$/.test(t)) {
     return { tipo: "ayuda", tools: [], texto: AYUDA };
+  }
+
+  // -- comparar --
+  const cmp = t.match(/compara(?:r)?\s+(?:a\s+)?(.+?)\s+(?:y|con|vs|versus|contra|o)\s+(.+)/);
+  if (cmp) {
+    // Usamos el texto ORIGINAL (con tildes/mayusculas) para extraer los nombres.
+    const m2 = texto.match(/compara(?:r)?\s+(?:a\s+)?(.+?)\s+(?:y|con|vs|versus|contra|o)\s+(.+)/i);
+    const nombres = m2 ? [m2[1].trim(), m2[2].trim()] : [];
+    return { tipo: "comparar", tools: [["comparar_jugadores", { jugadores: nombres }]] };
   }
 
   const genero = _buscarGenero(t);
   const formacion = _buscarFormacion(t, formaciones);
 
-  // Cambiar formación (sola, sin pedir armar).
-  if (formacion && /\b(cambia|cambiar|formacion|ponme en|pasa a|juega en)\b/.test(t)
-    && !_PAL_ARMAR.some((p) => t.includes(p) && p !== "equipo" && p !== "11" && p !== "once")) {
-    return { tipo: "formacion", tools: [["cambiar_formacion", { formacion }]] };
+  // -- poner jugador --  "pon a X en/de POS"
+  if (/^\s*(pon|mete|coloca|anade|agrega)\b/.test(t)) {
+    const m = texto.match(/(?:pon|mete|coloca|añade|agrega|quiero a|pon a)\s+(?:a\s+)?(.+?)(?:\s+(?:en|de|como)\s+(.+))?$/i);
+    const nombre = (m && m[1] ? m[1].trim() : "").trim();
+    const et = (m && m[2]) ? _etiquetaPosicion(_norm(m[2])) : _etiquetaPosicion(t);
+    const nnorm = _norm(nombre);
+    // 'pon UN delantero': es un ROL, no un jugador concreto -> rellenar/mejorar la casilla.
+    const esRol = /^(un|una|unos|unas|otro|otra|el|la|los|las)\b/.test(nnorm) || _posBuscar(nnorm) !== null;
+    if (esRol) {
+      const et2 = et || _etiquetaPosicion(nnorm);
+      if (et2) return { tipo: "mejorar", tools: [["sustituir_mejor", { casilla: et2 }]] };
+      const pos = _posBuscar(nnorm);
+      return { tipo: "buscar", tools: [["buscar_jugadores", pos ? { posicion: pos, limite: 8 } : { limite: 8 }]] };
+    }
+    if (nombre && et) {
+      return { tipo: "poner", tools: [["poner_jugador", { jugador: nombre, casilla: et }]] };
+    }
+    if (nombre) {
+      return {
+        tipo: "poner_incompleto", tools: [],
+        texto: `¿En qué posición quieres a ${nombre}? 🤔 (p. ej. «pon a ${nombre} de delantero»)`,
+      };
+    }
   }
 
-  // Mejorar / sugerir (simplificado: siempre cae a sugerir_mejoras).
-  if (/\b(mejora|optimiza|sube|arregla|como (?:lo )?mejoro|que (?:cambio|mejoro)|puntos debiles|debilidades|peor jugador|analiza)\b/.test(t)) {
+  // -- quitar --
+  if (/^\s*(quita|saca|elimina|borra)\b/.test(t)) {
+    const et = _etiquetaPosicion(t);
+    if (et) return { tipo: "quitar", tools: [["quitar_jugador", { casilla: et }]] };
+  }
+
+  // -- subir la media al menor coste --
+  if (/sub[ei].*media|mejora.*(?:la )?media|mas media|\+ ?1 de media|media (?:mas )?alta barat/.test(t)) {
+    const obj = _buscarMinMedia(t);
+    return { tipo: "mejorar", tools: [["subir_media", obj ? { objetivo_media: obj } : {}]] };
+  }
+
+  // -- justificar por que juega un jugador --
+  if (/por que juega|por que (?:esta|pusiste|eligi)|justifica|por que ese/.test(t)) {
+    const et = _etiquetaPosicion(t);
+    if (et) return { tipo: "explicar", tools: [["justificar_casilla", { casilla: et }]] };
+  }
+
+  // -- mejorar al PEOR ('saca al peor y mete un crack') --
+  if (t.includes("peor") && /\b(mejora|optimiza|sube|arregla|saca|cambia|sustituy|mete|reemplaza)\b/.test(t)) {
+    return { tipo: "mejorar", tools: [["sustituir_mejor", { casilla: "peor" }]] };
+  }
+
+  // -- mejorar / sustituir --
+  if (/\b(mejora|optimiza|sube|arregla)\b/.test(t)) {
+    const et = _etiquetaPosicion(t);
+    if (et && !/\b(equipo|todo|quimica|11|once)\b/.test(t)) {
+      return { tipo: "mejorar", tools: [["sustituir_mejor", { casilla: et }]] };
+    }
+    return { tipo: "sugerir", tools: [["sugerir_mejoras", {}]] };
+  }
+  if (/\b(como (?:lo )?mejoro|que (?:cambio|mejoro)|puntos debiles|debilidades|peor jugador|analiza)\b/.test(t)) {
     return { tipo: "sugerir", tools: [["sugerir_mejoras", {}]] };
   }
   if (/explica.*(quimica|equipo)|por que.*quimica|de donde.*quimica|desglos|como llego a 33|como voy de quimica|cuanta quimica|que quimica tengo|mi quimica/.test(t)) {
     return { tipo: "explicar", tools: [["explicar_quimica", {}]] };
   }
 
-  // Armar (intencion por defecto).
-  const liga = _buscarLiga(t, ligas);
-  const nacion = _buscarNacion(t, naciones);
-  const club = _buscarClub(t, clubes || []);
+  // -- cambiar formacion (sola, sin pedir armar) --
+  if (formacion && /\b(cambia|cambiar|formacion|ponme en|pasa a|juega en)\b/.test(t)
+    && !["arma", "hazme", "monta", "crea", "dame", "quiero un", "equipo", "11", "once", "alineacion"].some((p) => t.includes(p))) {
+    return { tipo: "formacion", tools: [["cambiar_formacion", { formacion }]] };
+  }
+
+  // -- buscar --
+  if (/^\s*(busca|muestra|muestrame|dame jugadores|lista|encuentra)\b/.test(t) && !t.includes("equipo")) {
+    const inp = { limite: 8 };
+    const pos = _posBuscar(t);
+    if (pos) inp.posicion = pos;
+    return { tipo: "buscar", tools: [["buscar_jugadores", inp]] };
+  }
+
+  // -- armar (intencion por defecto) --
+  // Los nombres a mantener/excluir van al final ('alrededor de X', 'excluye a X').
+  // Se extraen ANTES y se recorta el texto por ahi para detectar liga/nacion/club.
+  const mm = texto.match(/alrededor de\s+(.+)$/i);
+  const mantener = mm ? _nombres(mm[1]) : [];
+  const me = texto.match(/(?:excluye a|excluir a|que no juegue|sin contar a|quita del equipo a)\s+(.+)$/i);
+  const excluir = me ? _nombres(me[1]) : [];
+  const cortes = [texto.length];
+  if (mm) cortes.push(mm.index);
+  if (me) cortes.push(me.index);
+  const corte = Math.min(...cortes);
+  const tFiltros = _norm(texto.slice(0, corte));
+
+  // 'con X' -> mantener a X, PERO solo si X es un jugador REAL (validado con el
+  // indice de nombres): asi 'con Yamal' guarda a Yamal, y 'con maxima quimica'
+  // o 'con 4 de la premier' NO se confunden con nombres. No recorta tFiltros (el
+  // 'con' es demasiado comun para cortar la deteccion de liga/nacion).
+  if (esJugador) {
+    const mc = texto.match(/\bcon\s+([^.,;]+)$/i);
+    if (mc) {
+      for (const nm of _nombres(mc[1])) {
+        if (esJugador(nm) && !mantener.includes(nm)) mantener.push(nm);
+      }
+    }
+  }
+
+  const liga = _buscarLiga(tFiltros, ligas);
+  const nacion = _buscarNacion(tFiltros, naciones);
+  const club = _buscarClub(tFiltros, clubes || []);
   const presupuesto = _buscarPresupuesto(t);
   const objetivo = _buscarObjetivo(t);
   const minMedia = _buscarMinMedia(t);
   const minQuimica = _buscarMinQuimica(t);
 
   const esArmar = _PAL_ARMAR.some((p) => t.includes(p)) || liga || nacion || club
-    || presupuesto || minMedia || genero || formacion;
+    || presupuesto || minMedia || genero || formacion || mantener.length || excluir.length;
   if (!esArmar) {
     return {
       tipo: "desconocido", tools: [],
-      texto: "En modo local (sin API key) solo armo y ajusto tu equipo. Para responder "
-        + "dudas sobre el JUEGO activa la IA de Claude con tu API key. " + AYUDA,
+      texto: "Uy, no entendí bien eso 🤔. En modo local armo y ajusto tu equipo. "
+        + "Prueba pidiéndome algo así:\n" + AYUDA,
     };
   }
 
   const tools = [];
-  if (genero) tools.push(["configurar_pool", { genero }]);
+  if (genero || presupuesto) {
+    const cfg = {};
+    if (genero) cfg.genero = genero;
+    tools.push(["configurar_pool", cfg]);
+  }
   if (formacion) tools.push(["cambiar_formacion", { formacion }]);
 
   let tipo;
@@ -325,6 +580,8 @@ export function interpretar(texto, ligas, naciones, formaciones, clubes = null) 
     if (nacion) inp.nacion = nacion;
     if (club) inp.club = club;
     if (presupuesto) inp.presupuesto = presupuesto;
+    if (mantener.length) inp.mantener = mantener;
+    if (excluir.length) inp.excluir = excluir;
     tools.push(["armar", inp]);
     tipo = "armar";
   }

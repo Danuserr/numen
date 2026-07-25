@@ -442,11 +442,111 @@ export async function borrar_plantilla({ nombre = null } = {}) {
 // -- DT local (sin IA remota): interpreta con reglas y ejecuta las MISMAS
 //    herramientas (subconjunto) que el backend original. --------------------
 
+// Indice de nombres sobre los ~19.000 jugadores (perezoso, una sola vez): nombres
+// completos normalizados + tokens sueltos. Sirve para validar rapido si un texto
+// libre ('Yamal', 'con Messi') es un jugador REAL, sin escanear el catalogo entero.
+let _idxNombres = null;
+function _indiceNombres() {
+  if (_idxNombres) return _idxNombres;
+  const full = new Set();
+  const tokens = new Set();
+  for (const j of state.jugadores) {
+    const n = analisis.sinAcentos(j.nombre);
+    full.add(n);
+    for (const w of n.split(/\s+/)) if (w.length >= 3) tokens.add(w);
+  }
+  _idxNombres = { full, tokens };
+  return _idxNombres;
+}
+
+/** ¿El texto libre parece un jugador real del catalogo? (nombre completo, apodo
+ * conocido, o TODAS sus palabras son tokens de algun nombre). Rapido y sin fuzzy. */
+function _esNombreJugador(nombre) {
+  const q = analisis.sinAcentos(nombre || "").replace(/\s+/g, " ").trim();
+  if (q.length < 3) return false;
+  const { full, tokens } = _indiceNombres();
+  if (full.has(q) || analisis.ALIAS_JUGADOR[q]) return true;
+  const qt = q.split(" ").filter((w) => w.length >= 3);
+  return qt.length > 0 && qt.every((tk) => tokens.has(tk));
+}
+
+/** Un nombre libre -> el Jugador que mejor casa. Homonimos: gana el de mas media.
+ * Si no hay coincidencia directa (apodos/prefijos), tolera typos con Levenshtein. */
 function _resolverJugador(nombre) {
-  if (!(nombre || "").trim()) return null;
-  const cands = state.jugadores.filter((j) => analisis.coincideNombre(nombre, j.nombre));
-  if (!cands.length) return null;
-  return cands.reduce((a, b) => (media(b) > media(a) ? b : a));
+  const q = (nombre || "").trim();
+  if (!q) return null;
+  const cands = state.jugadores.filter((j) => analisis.coincideNombre(q, j.nombre));
+  if (cands.length) return cands.reduce((a, b) => (media(b) > media(a) ? b : a));
+  // Sin coincidencia directa: tolerar typos ('mbape' -> Mbappé, 'benzemah' -> Benzema).
+  const qn = analisis.sinAcentos(q).replace(/\s+/g, " ").trim();
+  if (qn.length < 4) return null;
+  const qtok = qn.split(" ").filter((w) => w.length >= 4);
+  const objetivos = qtok.length ? qtok : [qn];
+  let mejor = null;
+  let mejorScore = 0;
+  for (const j of state.jugadores) {
+    const nn = analisis.sinAcentos(j.nombre);
+    let sc = qn.includes(" ") ? _similitud(qn, nn) : 0;
+    for (const w of nn.split(/\s+/)) {
+      if (w.length < 4) continue;
+      for (const qt of objetivos) {
+        const s = _similitud(qt, w);
+        if (s > sc) sc = s;
+      }
+    }
+    if (sc > mejorScore || (sc === mejorScore && mejor && media(j) > media(mejor))) {
+      mejorScore = sc;
+      mejor = j;
+    }
+  }
+  return mejorScore >= 0.8 ? mejor : null;
+}
+
+/** Nombres -> ids (para 'excluye a X'), sin repetir. */
+function _idsPorNombre(nombres) {
+  const ids = [];
+  for (const nm of nombres || []) {
+    const j = _resolverJugador(nm);
+    if (j && !ids.includes(j.id)) ids.push(j.id);
+  }
+  return ids;
+}
+
+/** Nombres a mantener -> {casilla: id}, cada uno en su mejor casilla libre. */
+function _fijadosPorNombre(clave, nombres) {
+  const [, slots] = config.FORMACIONES[clave];
+  const fij = {};
+  for (const nm of nombres || []) {
+    const j = _resolverJugador(nm);
+    if (!j || Object.values(fij).includes(j.id)) continue;
+    let idx = slots.findIndex((s, i) => !(i in fij) && quimica.enPosicion(j, s[1][0][0]));
+    if (idx < 0) idx = slots.findIndex((_s, i) => !(i in fij));
+    if (idx >= 0) fij[idx] = j.id;
+  }
+  return fij;
+}
+
+/** Resuelve una 'casilla' (etiqueta 'DFC', indice '0-10' o 'peor') a un indice. */
+function _resolverCasilla(clave, valor, asignacion) {
+  const [, slots] = config.FORMACIONES[clave];
+  const v = String(valor == null ? "" : valor).trim();
+  const low = v.toLowerCase();
+  if (["peor", "el peor", "peor jugador", "el mas flojo"].includes(low)) {
+    const ocup = slots
+      .map((_s, i) => [i, jugadorPorId(asignacion[String(i)])])
+      .filter(([, j]) => j);
+    if (!ocup.length) return null;
+    return ocup.reduce((a, b) => (media(b[1]) < media(a[1]) ? b : a))[0];
+  }
+  if (/^\d+$/.test(v)) {
+    const i = parseInt(v, 10);
+    return i >= 0 && i < slots.length ? i : null;
+  }
+  const idxs = [];
+  slots.forEach(([et], i) => { if (et.toUpperCase() === v.toUpperCase()) idxs.push(i); });
+  if (!idxs.length) return null;
+  const libres = idxs.filter((i) => !asignacion[String(i)]);
+  return (libres.length ? libres : idxs)[0];
 }
 
 function _poolCtx(ctx, genOverride = null) {
@@ -486,10 +586,11 @@ async function _diagnostico(ctx) {
   if (bajas.length) probs.push("Química individual floja (<3): " + bajas.join(", ") + ".");
   const ocup = ev.slots.filter((s) => s.jugador);
   const flojas = ocup.slice().sort((a, b) => a.jugador.media - b.jugador.media).slice(0, 3);
-  const out = [`Diagnóstico del 11 (química ${ev.quimica_total}/33, media ${ev.media_equipo}):`];
-  out.push(...(probs.length ? probs.map((p) => "• " + p) : ["• Sin problemas graves de química."]));
+  const out = [`🩺 Le eché un ojo a tu 11 (${_emojiQuim(ev.quimica_total)} química ${ev.quimica_total}/33, ⭐ media ${ev.media_equipo}):`];
+  out.push(...(probs.length ? probs.map((p) => "• " + p) : ["• ¡Todo bien! No veo problemas de química 🎉"]));
   if (flojas.length) {
-    out.push("Casillas con menor media (candidatas a mejorar): " + flojas.map((s) => `${s.etiqueta} ${s.jugador.nombre} (${s.jugador.media})`).join(", "));
+    out.push("Los que menos media tienen (por si quieres mejorarlos): " + flojas.map((s) => `${s.etiqueta} ${s.jugador.nombre} (${s.jugador.media})`).join(", "));
+    out.push("Dime «mejora el " + flojas[0].etiqueta + "» y te lo cambio por uno mejor 😉");
   }
   return out.join("\n");
 }
@@ -515,15 +616,150 @@ async function _ejecutarTool(ctx, nombre, inp) {
       pool = clubR ? pool.filter((j) => j.club === clubR) : [];
     }
     if ((inp.solo_negociables || ctx.solo_negociables) && !pres) pool = pool.filter((j) => j.precio);
+    // Nombres a mantener ('alrededor de X') / excluir ('excluye a X').
+    const fij = _fijadosPorNombre(clave, inp.mantener);
+    const exc = new Set(_idsPorNombre(inp.excluir));
+    // Los jugadores a mantener DEBEN estar en el pool (aunque un filtro los excluyera).
+    const poolIds = new Set(pool.map((j) => j.id));
+    for (const pid of Object.values(fij)) {
+      const jp = jugadorPorId(pid);
+      if (jp && !poolIds.has(pid)) pool = pool.concat([jp]);
+    }
     let alin;
     if (pres) {
-      [alin] = optimizar.armarPorPresupuesto(pool, slots, Number(pres), obj, {}, new Set());
+      [alin] = optimizar.armarPorPresupuesto(pool, slots, Number(pres), obj, fij, exc);
     } else {
-      alin = optimizar.armarConQuimica(pool, slots, obj, {}, new Set());
+      alin = optimizar.armarConQuimica(pool, slots, obj, fij, exc);
     }
     ctx.asignacion = {};
     alin.forEach((a, i) => { ctx.asignacion[String(i)] = a.jugador ? a.jugador.id : null; });
     return "Equipo armado.\n" + (await _textoEquipo(ctx));
+  }
+
+  if (nombre === "buscar_jugadores") {
+    let js = analisis.filtrar(_poolCtx(ctx, inp.genero), {
+      texto: inp.texto || null, posicion: inp.posicion || null,
+      media_min: Number(inp.media_min || 0), playstyle: inp.playstyle || null,
+    });
+    if (inp.precio_max) js = js.filter((j) => j.precio && j.precio <= Number(inp.precio_max));
+    js = analisis.ordenar(js, "media", true).slice(0, Number(inp.limite || 10));
+    if (!js.length) return "No encontré jugadores con eso 🤔. Prueba con otra posición o baja la media.";
+    return "🔎 Te encontré estos:\n" + js.map((j) =>
+      `• ${j.nombre} — ${j.posicion}, ⭐${Math.round(media(j))}, 💰 ${formatoPrecio(j.precio)}, ${j.liga || "?"}/${j.nacion || "?"}`).join("\n");
+  }
+
+  if (nombre === "poner_jugador") {
+    const j = _resolverJugador(inp.jugador);
+    if (!j) return `No encontré a ningún jugador que se llame como '${inp.jugador}' 🤔.`;
+    const idx = _resolverCasilla(clave, inp.casilla, ctx.asignacion);
+    if (idx === null) return `La casilla '${inp.casilla}' no vale para ${clave}.`;
+    for (const [k, v] of Object.entries(ctx.asignacion)) if (v === j.id) ctx.asignacion[k] = null;
+    ctx.asignacion[String(idx)] = j.id;
+    return `Coloqué a ${j.nombre} en ${slots[idx][0]}.\n` + (await _textoEquipo(ctx));
+  }
+
+  if (nombre === "quitar_jugador") {
+    const idx = _resolverCasilla(clave, inp.casilla, ctx.asignacion);
+    if (idx === null) return "Esa casilla no vale.";
+    ctx.asignacion[String(idx)] = null;
+    return `Quité el jugador de ${slots[idx][0]}.\n` + (await _textoEquipo(ctx));
+  }
+
+  if (nombre === "subir_media") {
+    const _rating = (asig) => sbc.ratingEquipo(
+      Object.values(asig).filter((v) => v && jugadorPorId(v)).map((v) => Math.round(media(jugadorPorId(v)))));
+    const base = _rating(ctx.asignacion);
+    const objetivo = Number(inp.objetivo_media || 0) || (base + 1);
+    const pool = _poolCtx(ctx);
+    const aplicados = [];
+    for (let paso = 0; paso < 6; paso++) {
+      const actualRating = _rating(ctx.asignacion);
+      if (actualRating >= objetivo) break;
+      const usados = new Set(Object.values(ctx.asignacion).filter(Boolean));
+      let mejor = null; // [extra, idx, alt, nuevoRating]
+      slots.forEach((_s, i) => {
+        const act = jugadorPorId(ctx.asignacion[String(i)]);
+        const costeAct = act && act.precio ? act.precio : 0;
+        for (const alt of alternativasSlot(pool, slots, i, usados, 10)) {
+          if (!alt.precio) continue; // solo mejoras COMPRABLES
+          if (act && Math.round(media(alt)) <= Math.round(media(act))) continue;
+          const nueva = { ...ctx.asignacion, [String(i)]: alt.id };
+          const nr = _rating(nueva);
+          if (nr <= actualRating) continue;
+          const extra = Math.max(0, (alt.precio || 0) - costeAct);
+          if (mejor === null || extra < mejor[0]) mejor = [extra, i, alt, nr];
+        }
+      });
+      if (mejor === null) break;
+      const [extra, idx, alt] = mejor;
+      ctx.asignacion[String(idx)] = alt.id;
+      aplicados.push(`${alt.nombre} en ${slots[idx][0]} (+${formatoPrecio(extra)})`);
+    }
+    const fin = _rating(ctx.asignacion);
+    if (!aplicados.length) return `No encontré una subida asequible; la valoración se queda en ${base}.`;
+    return `Subí la valoración de ${base} a ${fin} con: ${aplicados.join("; ")}.\n` + (await _textoEquipo(ctx));
+  }
+
+  if (nombre === "justificar_casilla") {
+    const idx = _resolverCasilla(clave, inp.casilla, ctx.asignacion);
+    if (idx === null) return `La casilla '${inp.casilla}' no vale para ${clave}.`;
+    const ev = await evaluar({ formacion: clave, asignacion: ctx.asignacion });
+    const s = ev.slots[idx];
+    const j = jugadorPorId(ctx.asignacion[String(idx)]);
+    if (!j) return `${slots[idx][0]} está vacía.`;
+    const out = [`⭐ ${slots[idx][0]}: **${j.nombre}** — media ${Math.round(media(j))}, química ${s.quimica}/3, ${j.liga || "?"}/${j.nacion || "?"}.`];
+    const det = (s.motivos || []).filter((m) => ["club", "liga", "nacion"].includes(m.tipo))
+      .map((m) => `${m.nombre} ×${m.cuenta} +${m.pts}`).join(" · ");
+    if (det) out.push("💚 Química: " + det);
+    const usados = new Set(Object.values(ctx.asignacion).filter(Boolean));
+    usados.delete(j.id);
+    const alts = alternativasSlot(_poolCtx(ctx), slots, idx, usados, 3);
+    if (alts.length) {
+      out.push("🔁 Otras opciones: " + alts.map((a) => `${a.nombre} (${Math.round(media(a))}, ${formatoPrecio(a.precio)})`).join(", "));
+    }
+    return out.join("\n");
+  }
+
+  if (nombre === "comparar_jugadores") {
+    const fichas = [];
+    for (const nm of inp.jugadores || []) {
+      const j = _resolverJugador(nm);
+      if (j) fichas.push(fichaFull(j));
+    }
+    if (!fichas.length) return "No encontré a esos jugadores 🤔. Prueba escribiendo el nombre completo.";
+    const L = ["⚖️ Comparación:"];
+    for (const f of fichas) {
+      const s = f.stats;
+      L.push(`\n🎽 **${f.nombre}** (${f.posicion}) — ⭐ ${f.media} · ${f.liga || "?"}/${f.nacion || "?"} · 💰 ${f.precio_txt}`);
+      L.push(`   ⚡${s.PAC} 🎯${s.SHO} 🅿️${s.PAS} 🤹${s.DRI} 🛡️${s.DEF} 💪${s.FIS}`);
+    }
+    const gan = fichas.reduce((a, b) => (b.media > a.media ? b : a));
+    if (fichas.length > 1) L.push(`\n👉 El de mejor media es **${gan.nombre}** (${gan.media}).`);
+    return L.join("\n");
+  }
+
+  if (nombre === "alternativas_casilla") {
+    const idx = _resolverCasilla(clave, inp.casilla, ctx.asignacion);
+    if (idx === null) return `La casilla '${inp.casilla}' no vale para ${clave}.`;
+    const usados = new Set(Object.values(ctx.asignacion).filter(Boolean));
+    const alts = alternativasSlot(_poolCtx(ctx), slots, idx, usados, 6);
+    if (!alts.length) return "No hay alternativas disponibles.";
+    return `🔁 Mejores opciones para ${slots[idx][0]}:\n` + alts.map((j) =>
+      `• ${j.nombre} — ⭐${Math.round(media(j))}, 💰 ${formatoPrecio(j.precio)}, ${j.liga || "?"}/${j.nacion || "?"}`).join("\n");
+  }
+
+  if (nombre === "sustituir_mejor") {
+    const idx = _resolverCasilla(clave, inp.casilla, ctx.asignacion);
+    if (idx === null) return `La casilla '${inp.casilla}' no vale para ${clave}.`;
+    const usados = new Set(Object.values(ctx.asignacion).filter(Boolean)); // incluye al actual
+    const alts = alternativasSlot(_poolCtx(ctx), slots, idx, usados, 1);
+    if (!alts.length) return "No encontré una alternativa disponible para esa casilla.";
+    const actual = jugadorPorId(ctx.asignacion[String(idx)]);
+    if (actual && media(alts[0]) <= media(actual)) {
+      return `Ya tienes al mejor disponible en ${slots[idx][0]}: ${actual.nombre} (media ${Math.round(media(actual))}).`;
+    }
+    ctx.asignacion[String(idx)] = alts[0].id;
+    return `Cambié ${slots[idx][0]} por ${alts[0].nombre} (media ${Math.round(media(alts[0]))}).\n` + (await _textoEquipo(ctx));
   }
 
   if (nombre === "resolver_sbc") {
@@ -553,7 +789,7 @@ async function _ejecutarTool(ctx, nombre, inp) {
 
   if (nombre === "explicar_quimica") {
     const ev = await evaluar({ formacion: ctx.formacion, asignacion: ctx.asignacion });
-    const L = [`Química ${ev.quimica_total}/33 · media ${ev.media_equipo}.`];
+    const L = [`💚 Tu química es ${ev.quimica_total}/33 (⭐ media ${ev.media_equipo}). Cuantos más jugadores compartan club, liga o país, ¡mejor se llevan! Aquí el desglose:`];
     for (const s of ev.slots) {
       const j = s.jugador;
       if (!j) continue;
@@ -605,10 +841,28 @@ async function _ejecutarTool(ctx, nombre, inp) {
   return `Herramienta desconocida (no portada en modo local): ${nombre}`;
 }
 
+// Emoji de "salud" de la quimica, para que se vea de un vistazo.
+function _emojiQuim(q) { return q >= 30 ? "💚" : q >= 20 ? "💛" : q >= 10 ? "🧡" : "❤️"; }
+
+// Frase corta que ofrece el siguiente paso (calidez + guia).
+const _SIGUIENTE = "\n\n¿Lo quieres más barato 💰 o con más química 💚? Tú dime 😊";
+
+/**
+ * Convierte la salida tecnica de las tools en un mensaje CALIDO y sencillo (meta:
+ * que lo entienda un peque). El detalle tecnico (química/media/coste) queda como
+ * cierre secundario, no como titular.
+ */
 function _redactarLocal(plan, ev, salidas) {
   const tipo = plan.tipo;
   if (plan.texto && !(plan.tools && plan.tools.length)) return plan.texto;
-  const primera = salidas.length ? salidas[salidas.length - 1].split("\n", 1)[0] : "Hecho.";
+  const ultimo = salidas.length ? salidas[salidas.length - 1] : "";
+  const primera = ultimo ? ultimo.split("\n")[0] : "¡Hecho!";
+  const q = ev.quimica_total;
+  const med = ev.media_equipo;
+  const coste = ev.con_precio ? ev.coste_txt.replace(" monedas", "") : null;
+  // Línea técnica compacta, disponible pero secundaria.
+  const tecnico = `\n\n${_emojiQuim(q)} Química ${q}/33 · ⭐ media ${med}` + (coste ? ` · 💰 ${coste}` : "");
+
   if (tipo === "armar" || tipo === "sbc") {
     const c = plan.ctx || {};
     const desc = [];
@@ -618,19 +872,27 @@ function _redactarLocal(plan, ev, salidas) {
     if (c.genero === "F") desc.push("femenino");
     else if (c.genero === "M") desc.push("masculino");
     const ctxt = desc.length ? " " + desc.join(", ") : "";
-    const coste = !ev.con_precio ? "" : " · " + ev.coste_txt.replace(" monedas", "");
-    const valor = tipo === "sbc" ? `valoración ${ev.rating_equipo}` : `media ${ev.media_equipo}`;
-    let base = `Listo ✅ Te armé un **${ev.nombre}**${ctxt}: química ${ev.quimica_total}/33 · ${valor}${coste}.`;
+    const valorTxt = tipo === "sbc"
+      ? `una valoración de **${ev.rating_equipo}**`
+      : `una media de **${med}**`;
+    let out = `¡Listo! 🎉 Te armé un **${ev.nombre}**${ctxt}.\n`;
+    out += `${_emojiQuim(q)} Química **${q}/33** — es lo bien que se llevan tus jugadores en el campo.\n`;
+    out += `⭐ Tiene ${valorTxt} — lo buenos que son en total.`;
+    if (coste) out += `\n💰 Cuesta **${coste}** en total.`;
     if (ev.ocupados < 11) {
-      base += ` Ojo: solo llené ${ev.ocupados}/11 casillas con ese filtro; prueba con menos restricciones u otra liga/nación.`;
+      out += `\n\n⚠️ Ojo: solo pude llenar **${ev.ocupados} de 11** con ese filtro. Pídeme algo con menos condiciones (otra liga o país) y lo completo 🙂`;
+    } else {
+      out += _SIGUIENTE;
     }
-    return base;
+    return out;
   }
-  if (tipo === "mejorar") return `${primera} Química ${ev.quimica_total}/33 · media ${ev.media_equipo}.`;
+  if (tipo === "poner") return `¡Hecho! 👕 ${primera}${tecnico}${_SIGUIENTE}`;
+  if (tipo === "quitar") return `Listo, lo saqué 🧤 ${primera}${tecnico}`;
+  if (tipo === "formacion") return `¡Cambiado! 🔄 Ahora juegas en **${ev.formacion}**.${tecnico}${_SIGUIENTE}`;
+  if (tipo === "mejorar") return `✨ ${primera}${tecnico}${_SIGUIENTE}`;
   if (tipo === "sugerir" || tipo === "comparar" || tipo === "buscar" || tipo === "explicar") {
-    return salidas.length ? salidas[salidas.length - 1] : "(sin resultados)";
+    return ultimo || "(sin resultados)";
   }
-  if (tipo === "poner" || tipo === "quitar" || tipo === "formacion") return primera;
   return primera;
 }
 
@@ -651,7 +913,7 @@ export async function chat_local(params = {}) {
   const ligas = [...new Set(state.jugadores.map((j) => j.liga).filter(Boolean))].sort();
   const naciones = [...new Set(state.jugadores.map((j) => j.nacion).filter(Boolean))].sort();
   const clubes = [...new Set(state.jugadores.map((j) => j.club).filter(Boolean))].sort();
-  const plan = iaLocal.interpretar(mensaje || "", ligas, naciones, Object.keys(config.FORMACIONES), clubes);
+  const plan = iaLocal.interpretar(mensaje || "", ligas, naciones, Object.keys(config.FORMACIONES), clubes, _esNombreJugador);
   const salidas = [];
   for (const [nombreTool, inp] of plan.tools || []) {
     try {

@@ -1,0 +1,11 @@
+# robots.txt — The Squad (PWA en GitHub Pages)
+#
+# Nota honesta: en un "project site" de GitHub Pages (danuserr.github.io/the-squad/)
+# los buscadores SOLO leen el robots.txt del dominio raíz
+# (danuserr.github.io/robots.txt), no este de la subcarpeta. Se deja igualmente
+# porque no molesta y funciona tal cual el día que se use un dominio propio en raíz.
+
+User-agent: *
+Allow: /
+
+Sitemap: https://danuserr.github.io/the-squad/sitemap.xml
