@@ -400,13 +400,13 @@ function _nombres(s) {
   return out.slice(0, 5);
 }
 
-const AYUDA = "¡Hola! 😊 Soy tu DT. Dime lo que quieras y te armo el equipo. Por ejemplo:\n"
-  + "• «arma un 11 de LaLiga con máxima química»\n"
+const EJEMPLOS = "• «arma un 11 de LaLiga con máxima química»\n"
   + "• «equipo barato de Argentina bajo 500k»\n"
   + "• «un 4-3-3 femenino de máxima media»\n"
   + "• «pon a Mbappé de delantero» · «quita al portero»\n"
   + "• «compara a Messi y Haaland» · «arma un equipo con Yamal»\n"
   + "• «media 90 con 4 de la Premier» · «cambia a 4-4-2»";
+const AYUDA = "¡Hola! 😊 Soy tu DT. Dime lo que quieras y te armo el equipo. Por ejemplo:\n" + EJEMPLOS;
 
 /**
  * Traduce una frase a un plan de herramientas. Devuelve
@@ -553,8 +553,8 @@ export function interpretar(texto, ligas, naciones, formaciones, clubes = null, 
   if (!esArmar) {
     return {
       tipo: "desconocido", tools: [],
-      texto: "Uy, no entendí bien eso 🤔. En modo local armo y ajusto tu equipo. "
-        + "Prueba pidiéndome algo así:\n" + AYUDA,
+      texto: "Uy, no entendí bien eso 🤔. Yo armo y ajusto tu equipo. "
+        + "Prueba pidiéndome algo así:\n" + EJEMPLOS,
     };
   }
 
