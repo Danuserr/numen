@@ -193,12 +193,21 @@ export async function jugadores(params = {}) {
     orden = "media", desc = true, limite = 120,
   } = params;
   let js = analisis.filtrar(state.jugadores, {
-    texto, posicion, media_min, playstyle, genero, liga, nacion,
+    posicion, media_min, playstyle, genero, liga, nacion,
     aceleracion, pie_malo_min, filigranas_min, ps_plus,
   });
   if (precio_max) js = js.filter((j) => j.precio && j.precio <= precio_max);
-  js = analisis.ordenar(js, orden, desc);
+  // Con texto: ordena por RELEVANCIA (y luego media) ANTES del corte, para que
+  // el jugador buscado nunca quede fuera del tope. Sin texto: el orden elegido.
+  js = (texto && String(texto).trim())
+    ? analisis.buscar(js, texto)
+    : analisis.ordenar(js, orden, desc);
   return js.slice(0, limite).map((j) => _anota(compacto(j)));
+}
+
+/** Sugerencia "¿quisiste decir…?" cuando una búsqueda no da resultados. */
+export async function sugerir_nombre({ texto = "" } = {}) {
+  return analisis.sugerirNombre(state.jugadores, texto);
 }
 
 export async function chollos({ posicion = null, n = 24 } = {}) {

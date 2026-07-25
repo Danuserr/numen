@@ -860,3 +860,9 @@ img[src^="data:image/svg"]{background:var(--bg-700);object-fit:cover}
   /* Deja aire abajo para que el contenido no quede tapado por la nav inferior. */
   #detalle .detalle{ padding-bottom:76px; }
 }
+
+/* Buscador: resaltado de la coincidencia y sugerencia "¿quisiste decir…?" */
+.chip-nombre mark{ background:transparent; color:var(--accent); font-weight:700; padding:0; }
+.lista-sug{ font-size:12px; color:var(--txt-mut); margin:6px 0; }
+.lista-sug .linkish{ background:none; border:0; color:var(--accent); font-weight:600;
+  cursor:pointer; padding:0; text-decoration:underline; font-size:12px; }

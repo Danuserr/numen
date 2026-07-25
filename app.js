@@ -184,16 +184,25 @@ function seleccionarFiltroPS(v) {
 }
 
 async function cargarLista() {
-  const js = await api("jugadores", filtros());
+  const f = filtros();
+  const js = await api("jugadores", f);
   $("#lista-count").textContent = js.length;
   const cont = $("#lista"); cont.innerHTML = "";
-  if (!js.length) {   // estado vacío con acción para limpiar filtros
-    cont.innerHTML = `<div class="lista-vacia">🔍 Ningún jugador con estos filtros.
+  const texto = (f.texto || "").trim();
+  if (!js.length) {   // estado vacío (con "¿quisiste decir…?" si hay búsqueda)
+    let sug = "";
+    if (texto) {
+      const cand = await api("sugerir_nombre", { texto });
+      if (cand) sug = `<div class="lista-sug">¿Quisiste decir <button class="linkish" id="usar-sug">${_esc(cand)}</button>?</div>`;
+    }
+    cont.innerHTML = `<div class="lista-vacia">🔍 Sin jugadores${texto ? " para “" + _esc(texto) + "”" : " con estos filtros"}.
+      ${sug}
       <button class="btn" id="limpiar-filtros">Limpiar filtros</button></div>`;
+    const bu = $("#usar-sug"); if (bu) bu.addEventListener("click", () => { $("#buscar").value = bu.textContent; cargarLista(); });
     $("#limpiar-filtros").addEventListener("click", limpiarFiltros);
     return;
   }
-  js.forEach(j => cont.appendChild(chip(j)));
+  js.forEach(j => cont.appendChild(chip(j, texto)));
 }
 function limpiarFiltros() {
   $("#buscar").value = "";
@@ -208,13 +217,23 @@ function limpiarFiltros() {
   const psLbl = $("#f-ps-btn .ps-lbl"); if (psLbl) psLbl.textContent = "Todos los PlayStyles";
   cargarLista();
 }
-function chip(j) {
+// Resalta con <mark> la parte del nombre que casó con la búsqueda (usa _esc, ya definido más abajo).
+function _sinAc(s) { return String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, ""); }
+function _resaltar(nombre, q) {
+  q = (q || "").trim();
+  const nn = _sinAc(nombre), qq = _sinAc(q);
+  if (!qq || nn.length !== nombre.length) return _esc(nombre);   // solo si el mapeo es 1:1
+  const i = nn.indexOf(qq);
+  if (i < 0) return _esc(nombre);
+  return _esc(nombre.slice(0, i)) + "<mark>" + _esc(nombre.slice(i, i + qq.length)) + "</mark>" + _esc(nombre.slice(i + qq.length));
+}
+function chip(j, q) {
   const badge = j.icono ? `<span class="badge ico">ICON</span>` : (j.heroe ? `<span class="badge hero">HERO</span>` : "");
   const c = el(`<div class="chip" draggable="true" data-id="${j.id}">
       <span class="chip-ovr ${ovrClass(j.media)}">${j.media}</span>
       <img src="${imgOr(j.img)}" loading="lazy" alt="">
       <div class="chip-info">
-        <div class="chip-nombre">${j.nombre}</div>
+        <div class="chip-nombre">${_resaltar(j.nombre, q)}</div>
         <div class="chip-sub"><span class="chip-pos">${j.posicion}</span>${badge}<span>${(j.club || j.nacion || "")}</span></div>
       </div>
       <span class="chip-precio">${j.precio ? j.precio_txt.replace(" monedas", "") : "—"}</span>

@@ -23,6 +23,12 @@ export const ALIAS_JUGADOR = {
   kun: "sergio aguero", chicharito: "javier hernandez", tigre: "radamel falcao",
   faraon: "salah", "araña": "julian alvarez", arana: "julian alvarez",
   toni: "toni kroos", bobby: "firmino",
+  // Apodos y abreviaturas frecuentes (ampliado).
+  leo: "messi", m10: "messi", pulga: "messi",
+  pelusa: "maradona", d10s: "maradona",
+  ney: "neymar", grizi: "griezmann", griezi: "griezmann",
+  auba: "aubameyang", sonny: "son heung", r9: "ronaldo", cr: "ronaldo",
+  ronaldinho: "ronaldinho", ronaldiño: "ronaldinho", dinho: "ronaldinho",
 };
 
 /** ¿La consulta casa con el nombre? Insensible a mayusculas/tildes, con apodos
@@ -36,6 +42,91 @@ export function coincideNombre(consulta, nombre) {
   const qt = q.split(/\s+/).filter(Boolean);
   const nt = n.split(/\s+/).filter(Boolean);
   return qt.every((t) => t.length >= 3 && nt.some((w) => w.startsWith(t)));
+}
+
+// ---- Búsqueda con ranking por relevancia + tolerancia a errores de tipeo ----
+
+// Índice de búsqueda por jugador: se calcula una vez y se cachea en el objeto,
+// para no re-normalizar 18.960 nombres en cada tecla.
+function _idxBusqueda(j) {
+  if (j._bq) return j._bq;
+  const nombre = sinAcentos(j.nombre);
+  const campos = sinAcentos([j.club, j.liga, j.nacion, j.posicion].filter(Boolean).join(" "));
+  return (j._bq = { nombre, tokens: nombre.split(/\s+/).filter(Boolean), campos });
+}
+
+// Distancia de edición (Levenshtein) y similitud 0..1, para perdonar erratas.
+function _lev(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n; if (!n) return m;
+  const prev = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    let ant = prev[0]; prev[0] = i;
+    for (let jx = 1; jx <= n; jx++) {
+      const tmp = prev[jx];
+      prev[jx] = Math.min(prev[jx] + 1, prev[jx - 1] + 1, ant + (a[i - 1] === b[jx - 1] ? 0 : 1));
+      ant = tmp;
+    }
+  }
+  return prev[n];
+}
+function _ratio(a, b) { const m = Math.max(a.length, b.length); return m ? 1 - _lev(a, b) / m : 1; }
+
+/** Puntúa cuán relevante es un jugador para la consulta (0 = no casa).
+ * exacto > alias > prefijo > prefijo-de-palabra > substring > multi-token >
+ * campo (club/liga/nación/posición) > difuso (errata). */
+export function puntuarBusqueda(j, consulta) {
+  const q = sinAcentos(consulta);
+  if (!q) return 1;
+  const { nombre, tokens, campos } = _idxBusqueda(j);
+  if (nombre === q) return 100;
+  const alias = ALIAS_JUGADOR[q];
+  if (alias && nombre.includes(alias)) return 95;
+  if (nombre.startsWith(q)) return 90;
+  const qt = q.split(/\s+/).filter(Boolean);
+  // Mismo escalón (70): prefijo de palabra, substring o errata cercana. Dentro
+  // del escalón decide la MEDIA, así "mesi" pone a Messi (98) por delante de
+  // "Mesík" (66), y "silva" antepone al Silva más famoso.
+  if (tokens.some((w) => w.startsWith(q))) return 70;
+  if (nombre.includes(q)) return 70;
+  if (q.length >= 4) {
+    let mejor = 0;
+    for (const w of tokens) if (Math.abs(w.length - q.length) <= 2) mejor = Math.max(mejor, _ratio(q, w));
+    if (mejor >= 0.80) return 70;
+    if (mejor >= 0.72) return 35;
+  }
+  if (qt.length > 1 && qt.every((t) => t.length >= 2 && tokens.some((w) => w.startsWith(t)))) return 65;
+  if (campos && campos.includes(q)) return 50;
+  if (qt.length > 1 && qt.every((t) => nombre.includes(t) || campos.includes(t))) return 45;
+  return 0;
+}
+
+/** Busca por texto y devuelve los jugadores por relevancia y luego media. */
+export function buscar(jugadores, texto) {
+  const q = (texto || "").trim();
+  if (!q) return jugadores;
+  const con = [];
+  for (const j of jugadores) {
+    const s = puntuarBusqueda(j, q);
+    if (s > 0) con.push([s, j]);
+  }
+  con.sort((a, b) => b[0] - a[0] || media(b[1]) - media(a[1]));
+  return con.map((x) => x[1]);
+}
+
+/** El nombre más parecido a la consulta (para "¿quisiste decir…?"). */
+export function sugerirNombre(jugadores, texto) {
+  const q = sinAcentos(texto);
+  if (q.length < 3) return null;
+  let mejor = null, mejorR = 0;
+  for (const j of jugadores) {
+    for (const w of _idxBusqueda(j).tokens) {
+      if (Math.abs(w.length - q.length) > 3) continue;
+      const r = _ratio(q, w);
+      if (r > mejorR) { mejorR = r; mejor = j; }
+    }
+  }
+  return mejorR >= 0.6 && mejor ? mejor.nombre : null;
 }
 
 /** Para cada posicion, los `top` mejores por media (desc). */
