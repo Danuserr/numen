@@ -71,8 +71,10 @@ if (app) {
     }
   });
 
-  // Colocar un jugador desde la lista (botón ＋) salta a la cancha para elegir casilla.
-  document.getElementById("lista")?.addEventListener("click", (e) => {
+  // Colocar un jugador desde la lista (botón ＋) salta a la cancha para elegir
+  // casilla. Va en fase de CAPTURA porque el botón hace stopPropagation: en fase
+  // de burbuja el evento nunca llegaría hasta aquí.
+  document.addEventListener("click", (e) => {
     if (e.target.closest(".chip-place")) setVista("cancha");
-  });
+  }, true);
 }
