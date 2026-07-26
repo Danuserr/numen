@@ -965,3 +965,20 @@ img[src^="data:image/svg"]{background:var(--bg-700);object-fit:cover}
   .m-nav button{ min-height:58px; font-size:20px; }
   .m-nav button span{ font-size:11px; }
 }
+
+/* ===========================================================================
+ * MÓVIL — el chat del DT como HOJA desde abajo (antes se abría fuera de pantalla)
+ * =========================================================================== */
+@media (max-width: 560px){
+  .chat{
+    left:0 !important; right:0 !important; width:100% !important; max-width:100% !important;
+    top:auto !important; bottom:0 !important; height:86vh !important;
+    border-radius:18px 18px 0 0; box-shadow:0 -12px 40px #000b;
+    transform:none !important;   /* nunca lo dejamos fuera de pantalla */
+    z-index:70 !important;       /* por encima de la barra inferior (55) para ver el cuadro de escribir */
+  }
+  /* Ocultar por display (no deslizando): así el chat NUNCA queda fuera del borde. */
+  .chat.hidden{ display:none !important; }
+  .chat-msg{ font-size:14px; max-width:92%; }
+  #chat-text{ font-size:16px; }   /* 16px evita el zoom raro de iOS */
+}
