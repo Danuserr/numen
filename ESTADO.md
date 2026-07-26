@@ -28,11 +28,10 @@ SBC/DCP, "mi club", DT local (IA en español, sin internet), export PNG, y un
   - **Memoria**: seguimientos heredan el equipo anterior ("ahora con química máxima" recuerda LaLiga + 4-3-3).
   - **Hace acciones de la app** desde el chat: "muéstrame los chollos", "abre los desafíos (DCP)", "exporta como imagen", "ve mi club", "vista 3D", "optimiza posiciones", "sugiere formación", "evolución", "deshacer/rehacer".
 - **Rebrand a Numen** (título, marca ✦ Numen, manifest, Open Graph, textos).
+- **Icono de Numen** instalado en todos los tamaños (512/192/apple-180/favicon-32 + master 1024), desde `~/Downloads/NUMEN_icono_NF01-constelacion-n_1024_1.png`.
 
 ## 🔜 Pendiente
-1. **Iconos nuevos** — esperando el archivo. El usuario debe guardar el icono como
-   `~/Desktop/numen.png` (1024×1024). Luego: `sips` para generar 512/192/apple-180/favicon-32 (+ maskable), reemplazar `icons/`, subir `sw.js` VERSION. *(El icono es una "N" de estrellas verde menta con una punta dorada, fondo azul noche.)*
-2. **Guardar tus cartas + código de respaldo** — Decisión: **sin login, 100% gratis**. Se guarda en el aparato (localStorage, ya existe "Mi club") + falta el botón **Exportar/Importar** un código para mover/respaldar entre aparatos.
+1. **Guardar tus cartas + código de respaldo** — Decisión: **sin login, 100% gratis**. Se guarda en el aparato (localStorage, ya existe "Mi club") + falta el botón **Exportar/Importar** un código para mover/respaldar entre aparatos.
 3. **Rendimiento** — "Armar óptimo" se congela ~1 s con 18.960 jugadores (peor en móvil). Optimizar.
 4. **(Opcional) Renombrar la carpeta** `the-squad` → `numen`.
 5. **Publicar** (GitHub Pages) — ⏸️ **CONGELADO hasta el OK del usuario**. Al publicar: crear repo, subir `sw.js` VERSION, `og:image` 1200×630 con el arte, ajustar URLs `/numen/` al repo/dominio real (hoy placeholder `danuserr.github.io/numen/`).
