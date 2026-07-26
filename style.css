@@ -928,3 +928,40 @@ img[src^="data:image/svg"]{background:var(--bg-700);object-fit:cover}
 .lista-sug{ font-size:12px; color:var(--txt-mut); margin:6px 0; }
 .lista-sug .linkish{ background:none; border:0; color:var(--accent); font-weight:600;
   cursor:pointer; padding:0; text-decoration:underline; font-size:12px; }
+
+/* ===========================================================================
+ * MÓVIL — más grande y con más aire (feedback: "todo muy junto y pequeño")
+ * =========================================================================== */
+@media (max-width: 560px){
+  .brand{ font-size:17px; }
+
+  /* Lista de jugadores: foto, número y nombre MÁS GRANDES; vuelve el club/precio */
+  .panel-head{ font-size:13px; padding:12px 15px 8px; }
+  .count{ font-size:16px; }
+  .chip{ padding:10px 9px; gap:9px; }
+  .chip img{ width:44px !important; height:60px !important; }
+  .chip-ovr{ font-size:20px !important; min-width:30px; }
+  .chip-info{ flex:1 1 auto !important; min-width:0 !important; }
+  .chip-nombre{ font-size:15.5px !important; }
+  .chip-sub{ display:flex !important; font-size:11.5px !important; }
+  .chip-precio{ display:block !important; font-size:12px !important; margin-left:6px; flex:none; }
+  /* Botones ＋/★ compactos: la fila ya es alta y tocable; así el nombre respira. */
+  .chip-place, .chip-star{ min-width:32px !important; width:32px !important; min-height:40px;
+    font-size:20px !important; padding:0 !important; flex:none; }
+
+  /* HUD de la cancha (química/media/coste): más legible */
+  .hud{ gap:7px; }
+  .hud-chip{ padding:7px 12px !important; }
+  .hud-chip span{ font-size:9.5px !important; }
+  .hud-chip b{ font-size:16px !important; }
+  #btn-equipo{ font-size:13px !important; padding:8px 12px !important; }
+
+  /* Buscador y filtros: campos altos y con aire (16px evita el zoom de iOS) */
+  .filtros{ gap:11px !important; padding:9px 14px 12px !important; max-height:40vh !important; }
+  #buscar{ min-height:48px; font-size:16px !important; }
+  .filtros select, .filtros .input{ min-height:46px !important; font-size:15px !important; }
+
+  /* Barra inferior: un poco más grande y cómoda */
+  .m-nav button{ min-height:58px; font-size:20px; }
+  .m-nav button span{ font-size:11px; }
+}
