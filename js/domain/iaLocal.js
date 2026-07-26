@@ -459,6 +459,28 @@ export function interpretar(texto, ligas, naciones, formaciones, clubes = null, 
     return { tipo: "comparar", tools: [["comparar_jugadores", { jugadores: nombres }]] };
   }
 
+  // -- ver ficha / precio de un jugador --  "cuánto vale X", "ficha de X"
+  const fichaM = texto.match(/(?:cu[aá]nto vale|precio de|ficha de|info de|informaci[oó]n de|mu[eé]strame a|qui[eé]n es|dato de)\s+(?:a\s+)?(.+)/i);
+  if (fichaM) {
+    const nom = fichaM[1].trim().replace(/[?.!¿]+$/g, "").trim();
+    if (esJugador && esJugador(nom)) return { tipo: "ficha", tools: [["ver_ficha", { jugador: nom }]] };
+  }
+
+  // -- marcar una carta como MÍA (Mi club) --  "marca a X como mía", "tengo a X"
+  const marcaM = texto.match(/(?:marca(?:r)?|agrega(?:r)?|a[ñn]ade|suma|pon)\s+(?:a\s+)?(.+?)\s+(?:a mi club|a mis cartas|como m[ií][ao])/i)
+    || texto.match(/^\s*(?:ya\s+)?tengo a\s+(.+)/i);
+  if (marcaM) {
+    const nom = marcaM[1].trim().replace(/[?.!¿]+$/g, "").trim();
+    if (esJugador && esJugador(nom)) return { tipo: "marcar", tools: [["marcar_mia", { jugador: nom }]] };
+  }
+
+  // -- vaciar el equipo --  "borra el equipo", "empieza de cero"
+  if ((/\b(vacia|vaciar|limpia|limpiar|borra|borrar|reinicia|reiniciar|quita a todos|saca a todos)\b/.test(t)
+        && /\b(equipo|cancha|todo|todos|plantilla|once|11)\b/.test(t))
+      || /empie[cz]a de cero|empezar de cero|desde cero/.test(t)) {
+    return { tipo: "vaciar", tools: [["vaciar_equipo", {}]] };
+  }
+
   const genero = _buscarGenero(t);
   const formacion = _buscarFormacion(t, formaciones);
 
@@ -607,6 +629,8 @@ export function interpretar(texto, ligas, naciones, formaciones, clubes = null, 
     if (presupuesto) inp.presupuesto = presupuesto;
     if (mantener.length) inp.mantener = mantener;
     if (excluir.length) inp.excluir = excluir;
+    if (/\b(negociables?|comprables?|que se pued[ae]n? comprar|del mercado)\b/.test(t)) inp.solo_negociables = true;
+    if (/\bmi club\b|\bmis cartas\b|con lo que tengo|que ya tengo|\bmi inventario\b/.test(t)) inp.solo_mi_club = true;
     tools.push(["armar", inp]);
     tipo = "armar";
   }

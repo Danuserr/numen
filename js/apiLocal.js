@@ -738,6 +738,8 @@ async function _ejecutarTool(ctx, nombre, inp) {
   const [, slots] = config.FORMACIONES[clave];
 
   if (nombre === "armar") {
+    if (inp.solo_mi_club) ctx.solo_mi_club = true;
+    if (inp.solo_negociables) ctx.solo_negociables = true;
     let pool = _poolCtx(ctx);
     const obj = inp.objetivo || "equilibrado";
     const pres = inp.presupuesto;
@@ -795,6 +797,25 @@ async function _ejecutarTool(ctx, nombre, inp) {
     if (idx === null) return "Esa casilla no vale.";
     ctx.asignacion[String(idx)] = null;
     return `Quité el jugador de ${slots[idx][0]}.\n` + (await _textoEquipo(ctx));
+  }
+
+  if (nombre === "vaciar_equipo") {
+    ctx.asignacion = {};
+    return "Listo, vacié el equipo 🧹. La cancha quedó libre para empezar de cero.";
+  }
+
+  if (nombre === "marcar_mia") {
+    const j = _resolverJugador(inp.jugador);
+    if (!j) return `No encontré a ningún jugador que se llame como '${inp.jugador}' 🤔.`;
+    state.miClub = miClub.marcar(j.id, true);
+    return `⭐ Marqué a ${j.nombre} como tuya (Mi club). Ya tienes ${state.miClub.size} carta${state.miClub.size === 1 ? "" : "s"}.`;
+  }
+
+  if (nombre === "ver_ficha") {
+    const j = _resolverJugador(inp.jugador);
+    if (!j) return `No encontré a ningún jugador que se llame como '${inp.jugador}' 🤔.`;
+    return `🎽 ${j.nombre} — ${j.posicion} · ⭐ ${Math.round(media(j))} · 💰 ${formatoPrecio(j.precio)} · ${j.liga || "?"}/${j.nacion || "?"}\n`
+      + `⚡${j.velocidad} 🎯${j.tiro} 🅿️${j.pase} 🤹${j.regate} 🛡️${j.defensa} 💪${j.fisico}`;
   }
 
   if (nombre === "subir_media") {
@@ -1022,7 +1043,8 @@ function _redactarLocal(plan, ev, salidas) {
   if (tipo === "quitar") return `Listo, lo saqué 🧤 ${primera}${tecnico}`;
   if (tipo === "formacion") return `¡Cambiado! 🔄 Ahora juegas en **${ev.formacion}**.${tecnico}${_SIGUIENTE}`;
   if (tipo === "mejorar") return `✨ ${primera}${tecnico}${_SIGUIENTE}`;
-  if (tipo === "sugerir" || tipo === "comparar" || tipo === "buscar" || tipo === "explicar") {
+  if (tipo === "sugerir" || tipo === "comparar" || tipo === "buscar" || tipo === "explicar"
+      || tipo === "ficha" || tipo === "marcar" || tipo === "vaciar") {
     return ultimo || "(sin resultados)";
   }
   return primera;
