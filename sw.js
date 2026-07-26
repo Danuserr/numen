@@ -24,7 +24,7 @@
 "use strict";
 
 // -- versión de cachés (súbela para publicar cambios del shell) ---------------
-const VERSION = "v3";
+const VERSION = "v4";
 const SHELL_CACHE = `ts-shell-${VERSION}`;
 const DATA_CACHE = `ts-data-${VERSION}`;
 const IMG_CACHE = `ts-img-${VERSION}`;
