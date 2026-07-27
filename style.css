@@ -982,3 +982,15 @@ img[src^="data:image/svg"]{background:var(--bg-700);object-fit:cover}
   .chat-msg{ font-size:14px; max-width:92%; }
   #chat-text{ font-size:16px; }   /* 16px evita el zoom raro de iOS */
 }
+
+/* ===========================================================================
+ * MÓVIL — todos los modales caben y bajan con scroll (Mi club, SBC, Chollos,
+ * Comparar, Guardar/Cargar, Evolución…). El .modal base tenía min-width:340px
+ * y sin max-height: ventanas altas se salían de la pantalla sin poder bajar.
+ * =========================================================================== */
+@media (max-width: 560px){
+  .modal{
+    min-width:0 !important; max-width:94vw !important; width:94vw;
+    max-height:88vh; overflow-y:auto; padding:16px 14px;
+  }
+}
